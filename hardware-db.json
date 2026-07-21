@@ -2,7 +2,9 @@
   "manufacturers": {
     "lenovo_thinkpad_x1": {
       "label": "Lenovo ThinkPad X1 Carbon Gen 10",
-      "system": { "vendor": "LENOVO", "product": "20Y7CTO1WW", "version": "ThinkPad X1 Carbon Gen 10", "sku": "LENOVO_MT_20Y7_BU_Think_FM_ThinkPad X1 Carbon Gen 10", "family": "ThinkPad X1 Carbon Gen 10" },
+      "serial_prefix_system": "PF",
+      "serial_prefix_board": "L1HF",
+      "system": { "vendor": "LENOVO", "product": "21CBCTO1WW", "version": "ThinkPad X1 Carbon Gen 10", "sku": "LENOVO_MT_21CB_BU_Think_FM_ThinkPad X1 Carbon Gen 10", "family": "ThinkPad X1 Carbon Gen 10" },
       "bios": { "vendor": "LENOVO", "version": "N3HET91W (1.56 )", "date": "03/15/2024", "major": "1", "minor": "56", "firmware_major": "1", "firmware_minor": "36" },
       "board": { "vendor": "LENOVO", "product": "21CBCTO1WW", "version": "SDK0T76530 WIN" },
       "chassis": { "vendor": "LENOVO", "version": "None", "type": "10" },
@@ -10,6 +12,8 @@
     },
     "lenovo_thinkpad_t14": {
       "label": "Lenovo ThinkPad T14 Gen 4",
+      "serial_prefix_system": "PF",
+      "serial_prefix_board": "L1HF",
       "system": { "vendor": "LENOVO", "product": "21HD0009US", "version": "ThinkPad T14 Gen 4", "sku": "LENOVO_MT_21HD_BU_Think_FM_ThinkPad T14 Gen 4", "family": "ThinkPad T14 Gen 4" },
       "bios": { "vendor": "LENOVO", "version": "R22ET70W (1.40 )", "date": "01/22/2024", "major": "1", "minor": "40", "firmware_major": "1", "firmware_minor": "30" },
       "board": { "vendor": "LENOVO", "product": "21HD0009US", "version": "SDK0T76461 WIN" },
@@ -18,6 +22,8 @@
     },
     "lenovo_thinkpad_x1_nano": {
       "label": "Lenovo ThinkPad X1 Nano Gen 3",
+      "serial_prefix_system": "PF",
+      "serial_prefix_board": "L1HF",
       "system": { "vendor": "LENOVO", "product": "21K2CTO1WW", "version": "ThinkPad X1 Nano Gen 3", "sku": "LENOVO_MT_21K2_BU_Think_FM_ThinkPad X1 Nano Gen 3", "family": "ThinkPad X1 Nano Gen 3" },
       "bios": { "vendor": "LENOVO", "version": "N3XET36W (1.22 )", "date": "05/10/2024", "major": "1", "minor": "22", "firmware_major": "1", "firmware_minor": "18" },
       "board": { "vendor": "LENOVO", "product": "21K2CTO1WW", "version": "SDK0T76538 WIN" },
@@ -26,6 +32,8 @@
     },
     "lenovo_ideapad_5": {
       "label": "Lenovo IdeaPad 5 Pro 16",
+      "serial_prefix_system": "PF",
+      "serial_prefix_board": "L1HF",
       "system": { "vendor": "LENOVO", "product": "82L5CTO1WW", "version": "IdeaPad 5 Pro 16ACH6", "sku": "LENOVO_MT_82L5_BU_idea_FM_IdeaPad 5 Pro 16ACH6", "family": "IdeaPad 5 Pro 16ACH6" },
       "bios": { "vendor": "LENOVO", "version": "GKCN62WW", "date": "11/14/2023", "major": "1", "minor": "62", "firmware_major": "1", "firmware_minor": "28" },
       "board": { "vendor": "LENOVO", "product": "LNVNB161216", "version": "SDK0T76463 WIN" },
@@ -34,6 +42,8 @@
     },
     "lenovo_yoga_9i": {
       "label": "Lenovo Yoga 9i Gen 8 14",
+      "serial_prefix_system": "PF",
+      "serial_prefix_board": "L1HF",
       "system": { "vendor": "LENOVO", "product": "83B1CTO1WW", "version": "Yoga 9 14IAP7", "sku": "LENOVO_MT_83B1_BU_idea_FM_Yoga 9 14IAP7", "family": "Yoga 9 14IAP7" },
       "bios": { "vendor": "LENOVO", "version": "J1CN48WW", "date": "08/22/2024", "major": "1", "minor": "48", "firmware_major": "1", "firmware_minor": "22" },
       "board": { "vendor": "LENOVO", "product": "LNVNB161216", "version": "SDK0T76538 WIN" },
@@ -42,6 +52,8 @@
     },
     "dell_xps_15": {
       "label": "Dell XPS 15 9530",
+      "serial_prefix_system": "DL",
+      "serial_prefix_board": "DL",
       "system": { "vendor": "Dell Inc.", "product": "XPS 15 9530", "version": "", "sku": "0B12", "family": "XPS" },
       "bios": { "vendor": "Dell Inc.", "version": "1.23.0", "date": "02/08/2024", "major": "1", "minor": "23", "firmware_major": "1", "firmware_minor": "12" },
       "board": { "vendor": "Dell Inc.", "product": "06JWJK", "version": "A01" },
@@ -50,6 +62,8 @@
     },
     "dell_xps_13": {
       "label": "Dell XPS 13 9340",
+      "serial_prefix_system": "DL",
+      "serial_prefix_board": "DL",
       "system": { "vendor": "Dell Inc.", "product": "XPS 13 9340", "version": "", "sku": "0C8F", "family": "XPS" },
       "bios": { "vendor": "Dell Inc.", "version": "1.8.0", "date": "06/15/2024", "major": "1", "minor": "8", "firmware_major": "1", "firmware_minor": "5" },
       "board": { "vendor": "Dell Inc.", "product": "0FXRPC", "version": "A00" },
@@ -58,6 +72,8 @@
     },
     "dell_latitude_5540": {
       "label": "Dell Latitude 5540",
+      "serial_prefix_system": "DL",
+      "serial_prefix_board": "DL",
       "system": { "vendor": "Dell Inc.", "product": "Latitude 5540", "version": "", "sku": "0C29", "family": "Latitude" },
       "bios": { "vendor": "Dell Inc.", "version": "1.18.0", "date": "12/05/2023", "major": "1", "minor": "18", "firmware_major": "1", "firmware_minor": "9" },
       "board": { "vendor": "Dell Inc.", "product": "0FRJ3M", "version": "A00" },
@@ -66,6 +82,8 @@
     },
     "dell_inspiron_16": {
       "label": "Dell Inspiron 16 5630",
+      "serial_prefix_system": "DL",
+      "serial_prefix_board": "DL",
       "system": { "vendor": "Dell Inc.", "product": "Inspiron 16 5630", "version": "", "sku": "0BFE", "family": "Inspiron" },
       "bios": { "vendor": "Dell Inc.", "version": "1.15.0", "date": "09/20/2023", "major": "1", "minor": "15", "firmware_major": "1", "firmware_minor": "8" },
       "board": { "vendor": "Dell Inc.", "product": "0X4NRH", "version": "A00" },
@@ -74,6 +92,8 @@
     },
     "dell_precision_5680": {
       "label": "Dell Precision 5680 (Workstation)",
+      "serial_prefix_system": "DL",
+      "serial_prefix_board": "DL",
       "system": { "vendor": "Dell Inc.", "product": "Precision 5680", "version": "", "sku": "0BCD", "family": "Precision" },
       "bios": { "vendor": "Dell Inc.", "version": "1.14.0", "date": "03/12/2024", "major": "1", "minor": "14", "firmware_major": "1", "firmware_minor": "8" },
       "board": { "vendor": "Dell Inc.", "product": "0WMJT8", "version": "A00" },
@@ -82,6 +102,8 @@
     },
     "hp_elitebook_840": {
       "label": "HP EliteBook 840 G10",
+      "serial_prefix_system": "CND",
+      "serial_prefix_board": "PG",
       "system": { "vendor": "HP", "product": "HP EliteBook 840 G10", "version": "", "sku": "816C", "family": "103C_5336AN HP EliteBook" },
       "bios": { "vendor": "HP", "version": "U78 Ver. 01.05.00", "date": "01/30/2024", "major": "1", "minor": "5", "firmware_major": "25", "firmware_minor": "0" },
       "board": { "vendor": "HP", "product": "895D", "version": "KBC Version 02.08.00" },
@@ -90,6 +112,8 @@
     },
     "hp_spectre_x360": {
       "label": "HP Spectre x360 16-f2",
+      "serial_prefix_system": "CND",
+      "serial_prefix_board": "PG",
       "system": { "vendor": "HP", "product": "HP Spectre x360 2-in-1 Laptop 16-f2xxx", "version": "", "sku": "8BBB", "family": "103C_5335KV HP Spectre" },
       "bios": { "vendor": "HP", "version": "U88 Ver. 01.03.00", "date": "04/18/2024", "major": "1", "minor": "3", "firmware_major": "26", "firmware_minor": "0" },
       "board": { "vendor": "HP", "product": "8BBB", "version": "KBC Version 02.04.00" },
@@ -98,6 +122,8 @@
     },
     "hp_pavilion_15": {
       "label": "HP Pavilion Laptop 15-eh2xxx",
+      "serial_prefix_system": "CND",
+      "serial_prefix_board": "PG",
       "system": { "vendor": "HP", "product": "HP Pavilion Laptop 15-eh2xxx", "version": "", "sku": "8A3F", "family": "103C_5335KV HP Pavilion" },
       "bios": { "vendor": "HP", "version": "F.24", "date": "10/12/2023", "major": "15", "minor": "24", "firmware_major": "21", "firmware_minor": "0" },
       "board": { "vendor": "HP", "product": "8A3F", "version": "KBC Version 01.06.00" },
@@ -106,6 +132,8 @@
     },
     "hp_probook_450": {
       "label": "HP ProBook 450 G10",
+      "serial_prefix_system": "CND",
+      "serial_prefix_board": "PG",
       "system": { "vendor": "HP", "product": "HP ProBook 450 G10", "version": "", "sku": "816E", "family": "103C_5336AN HP ProBook" },
       "bios": { "vendor": "HP", "version": "U80 Ver. 01.03.00", "date": "11/15/2023", "major": "1", "minor": "3", "firmware_major": "23", "firmware_minor": "0" },
       "board": { "vendor": "HP", "product": "895E", "version": "KBC Version 02.06.00" },
@@ -114,6 +142,8 @@
     },
     "hp_omen_16": {
       "label": "HP OMEN 16-wd0xxx (Gaming)",
+      "serial_prefix_system": "CND",
+      "serial_prefix_board": "PG",
       "system": { "vendor": "HP", "product": "OMEN by HP Laptop 16-wd0xxx", "version": "", "sku": "8FC5", "family": "103C_5335KV HP OMEN" },
       "bios": { "vendor": "HP", "version": "F.05", "date": "07/20/2024", "major": "15", "minor": "5", "firmware_major": "24", "firmware_minor": "0" },
       "board": { "vendor": "HP", "product": "8FC5", "version": "KBC Version 01.02.00" },
@@ -122,6 +152,8 @@
     },
     "asus_zenbook_14": {
       "label": "ASUS ZenBook 14 UX3402",
+      "serial_prefix_system": "M5N",
+      "serial_prefix_board": "M5N",
       "system": { "vendor": "ASUSTeK COMPUTER INC.", "product": "ZenBook UX3402ZA_UX3402ZA", "version": "1.0", "sku": "", "family": "ZenBook" },
       "bios": { "vendor": "American Megatrends International, LLC.", "version": "UX3402ZA.312", "date": "12/18/2023", "major": "5", "minor": "27", "firmware_major": "2", "firmware_minor": "27" },
       "board": { "vendor": "ASUSTeK COMPUTER INC.", "product": "UX3402ZA", "version": "1.0" },
@@ -130,6 +162,8 @@
     },
     "asus_vivobook_15": {
       "label": "ASUS VivoBook 15 X1502ZA",
+      "serial_prefix_system": "M5N",
+      "serial_prefix_board": "M5N",
       "system": { "vendor": "ASUSTeK COMPUTER INC.", "product": "VivoBook_ASUSLaptop X1502ZA_X1502ZA", "version": "1.0", "sku": "", "family": "VivoBook" },
       "bios": { "vendor": "American Megatrends International, LLC.", "version": "X1502ZA.308", "date": "08/25/2023", "major": "5", "minor": "27", "firmware_major": "2", "firmware_minor": "27" },
       "board": { "vendor": "ASUSTeK COMPUTER INC.", "product": "X1502ZA", "version": "1.0" },
@@ -138,6 +172,8 @@
     },
     "asus_rog_strix_g16": {
       "label": "ASUS ROG Strix G16 G614JV (Gaming)",
+      "serial_prefix_system": "M5N",
+      "serial_prefix_board": "M5N",
       "system": { "vendor": "ASUSTeK COMPUTER INC.", "product": "ROG Strix G16 G614JV_G614JV", "version": "1.0", "sku": "", "family": "ROG Strix G16" },
       "bios": { "vendor": "American Megatrends International, LLC.", "version": "G614JV.318", "date": "02/05/2024", "major": "5", "minor": "27", "firmware_major": "2", "firmware_minor": "27" },
       "board": { "vendor": "ASUSTeK COMPUTER INC.", "product": "G614JV", "version": "1.0" },
@@ -146,6 +182,8 @@
     },
     "asus_rog_zephyrus_g14": {
       "label": "ASUS ROG Zephyrus G14 GA403 (Gaming)",
+      "serial_prefix_system": "M5N",
+      "serial_prefix_board": "M5N",
       "system": { "vendor": "ASUSTeK COMPUTER INC.", "product": "ROG Zephyrus G14 GA403UV_GA403UV", "version": "1.0", "sku": "", "family": "ROG Zephyrus G14" },
       "bios": { "vendor": "American Megatrends International, LLC.", "version": "GA403UV.304", "date": "05/20/2024", "major": "5", "minor": "27", "firmware_major": "2", "firmware_minor": "27" },
       "board": { "vendor": "ASUSTeK COMPUTER INC.", "product": "GA403UV", "version": "1.0" },
@@ -154,6 +192,8 @@
     },
     "asus_tuf_gaming_f15": {
       "label": "ASUS TUF Gaming F15 FX507 (Gaming)",
+      "serial_prefix_system": "M5N",
+      "serial_prefix_board": "M5N",
       "system": { "vendor": "ASUSTeK COMPUTER INC.", "product": "TUF Gaming FX507ZC4_FX507ZC4", "version": "1.0", "sku": "", "family": "TUF Gaming" },
       "bios": { "vendor": "American Megatrends International, LLC.", "version": "FX507ZC4.314", "date": "09/10/2023", "major": "5", "minor": "27", "firmware_major": "2", "firmware_minor": "27" },
       "board": { "vendor": "ASUSTeK COMPUTER INC.", "product": "FX507ZC4", "version": "1.0" },
@@ -162,6 +202,8 @@
     },
     "apple_macbookpro_16_2019": {
       "label": "Apple MacBook Pro 16 (Intel 2019)",
+      "serial_prefix_system": "C02",
+      "serial_prefix_board": "C02",
       "system": { "vendor": "Apple Inc.", "product": "MacBookPro16,1", "version": "1.0", "sku": "", "family": "MacBook Pro" },
       "bios": { "vendor": "Apple Inc.", "version": "2022.100.22.0.0 (iBridge: 21.16.4222.0.0,0)", "date": "12/18/2023", "major": "2022", "minor": "100", "firmware_major": "1", "firmware_minor": "0" },
       "board": { "vendor": "Apple Inc.", "product": "Mac-E1008331FDC96864", "version": "MacBookPro16,1" },
@@ -170,6 +212,8 @@
     },
     "apple_macbookpro_14_2021": {
       "label": "Apple MacBook Pro 14 (M1 Pro 2021)",
+      "serial_prefix_system": "C02",
+      "serial_prefix_board": "C02",
       "system": { "vendor": "Apple Inc.", "product": "MacBookPro18,3", "version": "1.0", "sku": "", "family": "MacBook Pro" },
       "bios": { "vendor": "Apple Inc.", "version": "10151.140.19 (iBridge: 22.16.10511.0.1,0)", "date": "06/10/2024", "major": "10151", "minor": "140", "firmware_major": "1", "firmware_minor": "0" },
       "board": { "vendor": "Apple Inc.", "product": "Mac-937A206F2EE05D01", "version": "MacBookPro18,3" },
@@ -178,6 +222,8 @@
     },
     "apple_macbookpro_16_2023": {
       "label": "Apple MacBook Pro 16 (M3 Pro 2023)",
+      "serial_prefix_system": "C02",
+      "serial_prefix_board": "C02",
       "system": { "vendor": "Apple Inc.", "product": "MacBookPro18,1", "version": "1.0", "sku": "", "family": "MacBook Pro" },
       "bios": { "vendor": "Apple Inc.", "version": "11881.1.1 (iBridge: 23.16.12044.0.0,0)", "date": "10/30/2024", "major": "11881", "minor": "1", "firmware_major": "1", "firmware_minor": "0" },
       "board": { "vendor": "Apple Inc.", "product": "Mac-7BA5B2D9E42DDD94", "version": "MacBookPro18,1" },
@@ -186,6 +232,8 @@
     },
     "apple_macbookair_15_2024": {
       "label": "Apple MacBook Air 15 (M3 2024)",
+      "serial_prefix_system": "C02",
+      "serial_prefix_board": "C02",
       "system": { "vendor": "Apple Inc.", "product": "Mac15,12", "version": "1.0", "sku": "", "family": "MacBook Air" },
       "bios": { "vendor": "Apple Inc.", "version": "11881.41.4", "date": "03/08/2024", "major": "11881", "minor": "41", "firmware_major": "1", "firmware_minor": "0" },
       "board": { "vendor": "Apple Inc.", "product": "Mac-CEFE3A8C6B439352", "version": "Mac15,12" },
@@ -194,6 +242,8 @@
     },
     "apple_macbookair_13_m2": {
       "label": "Apple MacBook Air 13 (M2 2022)",
+      "serial_prefix_system": "C02",
+      "serial_prefix_board": "C02",
       "system": { "vendor": "Apple Inc.", "product": "Mac14,2", "version": "1.0", "sku": "", "family": "MacBook Air" },
       "bios": { "vendor": "Apple Inc.", "version": "10151.101.3", "date": "09/22/2023", "major": "10151", "minor": "101", "firmware_major": "1", "firmware_minor": "0" },
       "board": { "vendor": "Apple Inc.", "product": "Mac-3E8AC5B2A4F76AA1", "version": "Mac14,2" },
@@ -202,6 +252,8 @@
     },
     "apple_imac_24_m3": {
       "label": "Apple iMac 24 (M3 2023)",
+      "serial_prefix_system": "C02",
+      "serial_prefix_board": "C02",
       "system": { "vendor": "Apple Inc.", "product": "Mac15,4", "version": "1.0", "sku": "", "family": "iMac" },
       "bios": { "vendor": "Apple Inc.", "version": "11881.1.1", "date": "11/07/2023", "major": "11881", "minor": "1", "firmware_major": "1", "firmware_minor": "0" },
       "board": { "vendor": "Apple Inc.", "product": "Mac-65CE76090165799A", "version": "Mac15,4" },
@@ -210,6 +262,8 @@
     },
     "apple_mac_mini_m2": {
       "label": "Apple Mac Mini (M2 2023)",
+      "serial_prefix_system": "C02",
+      "serial_prefix_board": "C02",
       "system": { "vendor": "Apple Inc.", "product": "Mac14,3", "version": "1.0", "sku": "", "family": "Mac mini" },
       "bios": { "vendor": "Apple Inc.", "version": "10151.101.3", "date": "01/18/2024", "major": "10151", "minor": "101", "firmware_major": "1", "firmware_minor": "0" },
       "board": { "vendor": "Apple Inc.", "product": "Mac-A3ADEE4AAE38E96C", "version": "Mac14,3" },
@@ -218,14 +272,18 @@
     },
     "apple_mac_studio_m2_ultra": {
       "label": "Apple Mac Studio (M2 Ultra 2023)",
+      "serial_prefix_system": "C02",
+      "serial_prefix_board": "C02",
       "system": { "vendor": "Apple Inc.", "product": "Mac14,14", "version": "1.0", "sku": "", "family": "Mac Studio" },
       "bios": { "vendor": "Apple Inc.", "version": "10151.101.3", "date": "06/05/2023", "major": "10151", "minor": "101", "firmware_major": "1", "firmware_minor": "0" },
-      "board": { "vendor": "Apple Inc.", "product": "Mac-F252DCC35-", "version": "Mac14,14" },
-      "chassis": { "vendor": "Apple Inc.", "version": "Mac-F252DCC35-", "type": "35" },
+      "board": { "vendor": "Apple Inc.", "product": "Mac-F252DCC35DE0DB37", "version": "Mac14,14" },
+      "chassis": { "vendor": "Apple Inc.", "version": "Mac-F252DCC35DE0DB37", "type": "35" },
       "acpi": { "oem_id": "APPLE ", "creator_id": "AAPL", "creator_rev": "20230605" }
     },
     "acer_aspire_5": {
       "label": "Acer Aspire 5 A515-57",
+      "serial_prefix_system": "NX",
+      "serial_prefix_board": "NX",
       "system": { "vendor": "Acer", "product": "Aspire A515-57", "version": "V1.14", "sku": "", "family": "Aspire A515-57" },
       "bios": { "vendor": "Insyde Corp.", "version": "V1.14", "date": "11/09/2023", "major": "1", "minor": "14", "firmware_major": "1", "firmware_minor": "14" },
       "board": { "vendor": "Acer", "product": "Calla_CAS", "version": "V1.14" },
@@ -234,6 +292,8 @@
     },
     "acer_nitro_5": {
       "label": "Acer Nitro 5 AN515-58 (Gaming)",
+      "serial_prefix_system": "NX",
+      "serial_prefix_board": "NX",
       "system": { "vendor": "Acer", "product": "Nitro AN515-58", "version": "V1.10", "sku": "", "family": "Nitro AN515-58" },
       "bios": { "vendor": "Insyde Corp.", "version": "V1.10", "date": "03/15/2024", "major": "1", "minor": "10", "firmware_major": "1", "firmware_minor": "10" },
       "board": { "vendor": "Acer", "product": "Napoli_ALS", "version": "V1.10" },
@@ -242,6 +302,8 @@
     },
     "acer_swift_go_14": {
       "label": "Acer Swift Go 14 SFG14-72",
+      "serial_prefix_system": "NX",
+      "serial_prefix_board": "NX",
       "system": { "vendor": "Acer", "product": "Swift SFG14-72", "version": "V1.04", "sku": "", "family": "Swift SFG14-72" },
       "bios": { "vendor": "Insyde Corp.", "version": "V1.04", "date": "05/28/2024", "major": "1", "minor": "4", "firmware_major": "1", "firmware_minor": "4" },
       "board": { "vendor": "Acer", "product": "Cypress_MLS", "version": "V1.04" },
@@ -250,6 +312,8 @@
     },
     "microsoft_surface_pro9": {
       "label": "Microsoft Surface Pro 9",
+      "serial_prefix_system": "0F",
+      "serial_prefix_board": "0F",
       "system": { "vendor": "Microsoft Corporation", "product": "Surface Pro 9", "version": "", "sku": "Surface_Pro_9_2038", "family": "Surface" },
       "bios": { "vendor": "Microsoft Corporation", "version": "5.12.140", "date": "01/25/2024", "major": "5", "minor": "12", "firmware_major": "5", "firmware_minor": "12" },
       "board": { "vendor": "Microsoft Corporation", "product": "Surface Pro 9", "version": "D" },
@@ -258,6 +322,8 @@
     },
     "microsoft_surface_laptop5": {
       "label": "Microsoft Surface Laptop 5",
+      "serial_prefix_system": "0F",
+      "serial_prefix_board": "0F",
       "system": { "vendor": "Microsoft Corporation", "product": "Surface Laptop 5", "version": "", "sku": "Surface_Laptop_5_1950", "family": "Surface" },
       "bios": { "vendor": "Microsoft Corporation", "version": "3.21.140", "date": "08/14/2024", "major": "3", "minor": "21", "firmware_major": "3", "firmware_minor": "21" },
       "board": { "vendor": "Microsoft Corporation", "product": "Surface Laptop 5", "version": "C" },
@@ -266,6 +332,8 @@
     },
     "microsoft_surface_laptop_studio2": {
       "label": "Microsoft Surface Laptop Studio 2",
+      "serial_prefix_system": "0F",
+      "serial_prefix_board": "0F",
       "system": { "vendor": "Microsoft Corporation", "product": "Surface Laptop Studio 2", "version": "", "sku": "Surface_Laptop_Studio_2_2029", "family": "Surface" },
       "bios": { "vendor": "Microsoft Corporation", "version": "2.16.140", "date": "09/20/2024", "major": "2", "minor": "16", "firmware_major": "2", "firmware_minor": "16" },
       "board": { "vendor": "Microsoft Corporation", "product": "Surface Laptop Studio 2", "version": "B" },
@@ -274,6 +342,8 @@
     },
     "msi_gs66_stealth": {
       "label": "MSI GS66 Stealth (Gaming)",
+      "serial_prefix_system": "9S7",
+      "serial_prefix_board": "9S7",
       "system": { "vendor": "Micro-Star International Co., Ltd.", "product": "GS66 Stealth 12UGS", "version": "REV:1.0", "sku": "", "family": "GS66 Stealth" },
       "bios": { "vendor": "American Megatrends International, LLC.", "version": "E16V7IMS.10C", "date": "09/15/2023", "major": "5", "minor": "27", "firmware_major": "2", "firmware_minor": "27" },
       "board": { "vendor": "Micro-Star International Co., Ltd.", "product": "MS-16V7", "version": "REV:1.0" },
@@ -282,6 +352,8 @@
     },
     "msi_raider_ge78": {
       "label": "MSI Raider GE78 HX (Gaming)",
+      "serial_prefix_system": "9S7",
+      "serial_prefix_board": "9S7",
       "system": { "vendor": "Micro-Star International Co., Ltd.", "product": "Raider GE78 HX 13VH", "version": "REV:1.0", "sku": "", "family": "Raider GE78 HX" },
       "bios": { "vendor": "American Megatrends International, LLC.", "version": "E17RCIMS.10A", "date": "01/20/2024", "major": "5", "minor": "27", "firmware_major": "2", "firmware_minor": "27" },
       "board": { "vendor": "Micro-Star International Co., Ltd.", "product": "MS-17RC", "version": "REV:1.0" },
@@ -290,6 +362,8 @@
     },
     "msi_prestige_14": {
       "label": "MSI Prestige 14 Evo",
+      "serial_prefix_system": "9S7",
+      "serial_prefix_board": "9S7",
       "system": { "vendor": "Micro-Star International Co., Ltd.", "product": "Prestige 14 Evo B13M", "version": "REV:1.0", "sku": "", "family": "Prestige 14 Evo" },
       "bios": { "vendor": "American Megatrends International, LLC.", "version": "E14F2IMS.108", "date": "06/12/2024", "major": "5", "minor": "27", "firmware_major": "2", "firmware_minor": "27" },
       "board": { "vendor": "Micro-Star International Co., Ltd.", "product": "MS-14F2", "version": "REV:1.0" },
@@ -298,6 +372,8 @@
     },
     "samsung_galaxy_book3_pro": {
       "label": "Samsung Galaxy Book3 Pro 360",
+      "serial_prefix_system": "R5",
+      "serial_prefix_board": "R5",
       "system": { "vendor": "SAMSUNG ELECTRONICS CO., LTD.", "product": "960QFG", "version": "P08RDL", "sku": "", "family": "Galaxy Book3 Pro 360" },
       "bios": { "vendor": "American Megatrends International, LLC.", "version": "P08RDL.048.230623.ZQ", "date": "06/23/2023", "major": "5", "minor": "27", "firmware_major": "2", "firmware_minor": "27" },
       "board": { "vendor": "SAMSUNG ELECTRONICS CO., LTD.", "product": "NP960QFG-KA1US", "version": "SGLA419A0B-C01-G001-S0001+10.0.22000" },
@@ -306,6 +382,8 @@
     },
     "huawei_matebook_x_pro": {
       "label": "Huawei MateBook X Pro 2024",
+      "serial_prefix_system": "NQ",
+      "serial_prefix_board": "NQ",
       "system": { "vendor": "HUAWEI", "product": "MRGF-XX", "version": "M1040", "sku": "C100", "family": "MateBook X Pro" },
       "bios": { "vendor": "HUAWEI", "version": "1.22", "date": "04/15/2024", "major": "1", "minor": "22", "firmware_major": "1", "firmware_minor": "18" },
       "board": { "vendor": "HUAWEI", "product": "MRGF-XX-PCB", "version": "M1040" },
@@ -314,6 +392,8 @@
     },
     "razer_blade_16": {
       "label": "Razer Blade 16 (Gaming)",
+      "serial_prefix_system": "BY",
+      "serial_prefix_board": "BY",
       "system": { "vendor": "Razer", "product": "Blade 16 - RZ09-0483", "version": "3.04", "sku": "", "family": "Blade" },
       "bios": { "vendor": "Razer", "version": "1.08", "date": "02/28/2024", "major": "1", "minor": "8", "firmware_major": "1", "firmware_minor": "8" },
       "board": { "vendor": "Razer", "product": "DA750", "version": "4" },
@@ -322,6 +402,8 @@
     },
     "framework_laptop_16": {
       "label": "Framework Laptop 16",
+      "serial_prefix_system": "FW",
+      "serial_prefix_board": "FW",
       "system": { "vendor": "Framework", "product": "Laptop 16 (AMD Ryzen 7040 Series)", "version": "A8", "sku": "FRANDGCP08", "family": "Laptop" },
       "bios": { "vendor": "INSYDE Corp.", "version": "03.05", "date": "04/10/2024", "major": "3", "minor": "5", "firmware_major": "3", "firmware_minor": "5" },
       "board": { "vendor": "Framework", "product": "FRANMDCP08", "version": "A8" },
@@ -330,6 +412,8 @@
     },
     "desktop_custom_intel": {
       "label": "PC Sobremesa generico (Intel)",
+      "serial_prefix_system": "PC",
+      "serial_prefix_board": "MB",
       "system": { "vendor": "To Be Filled By O.E.M.", "product": "To Be Filled By O.E.M.", "version": "To Be Filled By O.E.M.", "sku": "To Be Filled By O.E.M.", "family": "To Be Filled By O.E.M." },
       "bios": { "vendor": "American Megatrends International, LLC.", "version": "2.10", "date": "06/12/2024", "major": "5", "minor": "27", "firmware_major": "2", "firmware_minor": "27" },
       "board": { "vendor": "ASRock", "product": "B660M Pro RS", "version": "" },
@@ -338,6 +422,8 @@
     },
     "desktop_custom_amd": {
       "label": "PC Sobremesa generico (AMD)",
+      "serial_prefix_system": "PC",
+      "serial_prefix_board": "MB",
       "system": { "vendor": "To Be Filled By O.E.M.", "product": "To Be Filled By O.E.M.", "version": "To Be Filled By O.E.M.", "sku": "To Be Filled By O.E.M.", "family": "To Be Filled By O.E.M." },
       "bios": { "vendor": "American Megatrends International, LLC.", "version": "4.03", "date": "08/22/2024", "major": "5", "minor": "27", "firmware_major": "2", "firmware_minor": "27" },
       "board": { "vendor": "Gigabyte Technology Co., Ltd.", "product": "B650 AORUS ELITE AX", "version": "x.x" },

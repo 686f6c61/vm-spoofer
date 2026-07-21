@@ -102,6 +102,11 @@ async function runHostSpoofer() {
   console.log("Aplica/restaura el perfil OK VM Proctoring: escritorio normal, audio, Guest Additions intactas.");
   if (!(await yesNo("Continuar?", true))) return;
 
+  if (!fs.existsSync(rel("hardware-db.json"))) {
+    console.log("No se encuentra hardware-db.json. Ejecuta el launcher desde la carpeta del proyecto.");
+    return;
+  }
+
   if (process.platform === "linux") {
     run("bash", [rel("vm-spoofer.sh")]);
     return;
@@ -126,7 +131,7 @@ function linuxNodeCommand(script, extraArgs) {
   if (typeof process.getuid === "function" && process.getuid() === 0) {
     return [nodeBin, [script, ...extraArgs]];
   }
-  return ["sudo", ["-E", nodeBin, script, ...extraArgs]];
+  return ["sudo", [nodeBin, script, ...extraArgs]];
 }
 
 async function runCheck(advanced) {
@@ -220,11 +225,19 @@ async function generateBundle() {
   if (includeAdvanced) args.push("--advanced");
 
   if (await yesNo("Incluir prueba de hooks de teclado/raton?", false)) {
-    const selected = await chooseHookProvider();
-    if (selected.provider !== "auto" && !(await ensurePackage(selected.packageName, selected.spec))) return;
-    args.push("--run-input-hooks", "--hook-provider", selected.provider);
-    args.push("--hook-duration", await ask("Duracion de hooks en segundos", "15"));
-    if (await yesNo("Ya tienes consentimiento para ejecutar la prueba?", true)) args.push("--yes");
+    if (!(await yesNo("Ya tienes consentimiento para ejecutar la prueba?", true))) {
+      console.log("Sin consentimiento la prueba de hooks no se puede ejecutar; quedara marcada como omitida en el informe.");
+      args.push("--input-hooks-skipped");
+    } else {
+      const selected = await chooseHookProvider();
+      if (selected.provider !== "auto" && !(await ensurePackage(selected.packageName, selected.spec))) {
+        console.log(`No se pudo instalar el paquete ${selected.spec}; se cancela la generacion del informe.`);
+        return;
+      }
+      args.push("--run-input-hooks", "--hook-provider", selected.provider);
+      args.push("--hook-duration", await ask("Duracion de hooks en segundos", "15"));
+      args.push("--yes");
+    }
   }
 
   const bannedPrograms = await ask("Ruta bannedPrograms opcional");
@@ -415,12 +428,11 @@ async function runLinuxGuestCleanup() {
   if (!(await yesNo("Continuar?", false))) return;
 
   const strict = await yesNo("Usar modo estricto?", true);
-  const args = ["bash", rel("guest-cleanup-linux.sh")];
-  if (strict) args.push("--strict");
-  else args.push("--clean-logs");
-  const [command, commandArgs] = typeof process.getuid === "function" && process.getuid() === 0
-    ? ["bash", [rel("guest-cleanup-linux.sh"), ...args.slice(2)]]
-    : ["sudo", args];
+  const scriptArgs = [rel("guest-cleanup-linux.sh"), strict ? "--strict" : "--clean-logs"];
+  const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
+  const [command, commandArgs] = isRoot
+    ? ["bash", scriptArgs]
+    : ["sudo", ["bash", ...scriptArgs]];
   run(command, commandArgs);
 }
 
@@ -469,8 +481,7 @@ async function mainMenu() {
 }
 
 if (!fs.existsSync(rel("hardware-db.json"))) {
-  console.error("No se encuentra hardware-db.json. Ejecuta el launcher desde la carpeta del proyecto.");
-  process.exit(1);
+  console.log("Aviso: no se encuentra hardware-db.json; la opcion de preparar VM no estara disponible.");
 }
 
 mainMenu().catch((error) => {

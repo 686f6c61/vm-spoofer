@@ -4,7 +4,7 @@ Sistema para camuflar máquinas virtuales de VirtualBox en modo escritorio. Modi
 
 Funciona en **Windows** (PowerShell), **Linux** (Bash + whiptail) y **macOS** (Bash + dialog). En macOS detecta automáticamente si el Mac es **Intel** o **Apple Silicon**.
 
-Versión actual: `v1.1.2`.
+Versión actual: `v1.2.0`.
 
 > Uso previsto: laboratorios, QA, validación e integración en entornos propios o con autorización explícita. Antes de usarlo en un entorno de cliente, revisa `SECURITY.md`, crea snapshot/exportación de la VM y conserva la carpeta `backups/`.
 
@@ -34,19 +34,21 @@ En VMs Linux hay un paso adicional opcional de `OK VM Proctoring` que camufla lo
 
 El camuflaje abarca todas las capas que las herramientas de detección consultan:
 
-**DMI/SMBIOS** es la primera línea de detección. Contiene el fabricante del sistema, modelo, número de serie, UUID, versión de BIOS, fabricante de la placa base y tipo de chasis. VirtualBox por defecto pone "Oracle" y "VirtualBox" en estos campos. VM Spoofer los reemplaza por los valores exactos de un equipo real (por ejemplo, "LENOVO" con modelo "20Y7CTO1WW" y BIOS "N3HET91W" para un ThinkPad X1 Carbon).
+**DMI/SMBIOS** es la primera línea de detección. Contiene el fabricante del sistema, modelo, número de serie, UUID, versión de BIOS, fabricante de la placa base y tipo de chasis. VirtualBox por defecto pone "Oracle" y "VirtualBox" en estos campos. VM Spoofer los reemplaza por los valores exactos de un equipo real (por ejemplo, "LENOVO" con modelo "21CBCTO1WW" y BIOS "N3HET91W" para un ThinkPad X1 Carbon).
 
 **ACPI** es la tabla de configuración de energía del sistema. Incluye un OEM ID y un Creator ID que VirtualBox rellena con "VBOX". VM Spoofer los cambia al fabricante correspondiente (LENOVO, DELL, HP, APPLE, ALASKA para ASUS/MSI, etc.).
 
 **Disco duro** es un indicador de fiabilidad media. VirtualBox por defecto llama al disco "VBOX HARDDISK" con vendor "VirtualBox". VM Spoofer lo cambia a un disco real (Samsung SSD 990 PRO, WD Black SN850X, etc.) con número de serie generado aleatoriamente usando el prefijo real del fabricante y una versión de firmware auténtica.
 
-**Dirección MAC** es otro indicador habitual. VirtualBox asigna MACs con el prefijo `08:00:27` que está registrado a nombre de Oracle/VirtualBox. VM Spoofer genera una MAC con el prefijo del fabricante de red que elijas (Intel, Realtek, Broadcom, Killer, Apple, etc.) y un sufijo aleatorio.
+**Dirección MAC** es otro indicador habitual. VirtualBox asigna MACs con el prefijo `08:00:27` que está registrado a nombre de Oracle/VirtualBox. VM Spoofer genera una MAC con un prefijo OUI real registrado en el IEEE (correspondiente a un fabricante/OEM plausible del ecosistema, como ocurre en portátiles reales) y un sufijo aleatorio.
+
+**CPU (brand string)**: los scripts escriben el nombre de la CPU elegida en las hojas CPUID 0x80000002-4 mediante `VBoxManage modifyvm --cpuid-set`. Verificado en VirtualBox 7.2.6: el invitado reporta el brand del perfil (por ejemplo "Intel(R) Core(TM) i5-1235U" en `/proc/cpuinfo` y en `cpu.brand` de `systeminformation`) en vez de la CPU real del host. Solo cambia el nombre visible; las prestaciones siguen siendo las de la CPU del host. Al restaurar se eliminan los overrides con `--cpuid-remove-all`.
 
 **Paravirtualización** es un mecanismo que VirtualBox usa para comunicarse con el SO invitado de forma eficiente. Pero su presencia delata que hay un hipervisor. VM Spoofer la desactiva.
 
 **VMMDev** es el dispositivo de comunicación entre VirtualBox y las Guest Additions. En OK VM Proctoring se mantiene porque Guest Additions deben funcionar; solo se desactiva la sincronización de hora expuesta por VMMDev.
 
-**Dispositivos PCI** (solo Linux): `lspci` muestra los dispositivos de hardware emulados por VirtualBox con nombres como "VMware SVGA II Adapter" o "InnoTek VirtualBox Guest Service". El script de post-instalación para Linux crea un wrapper que reemplaza estos nombres por los del chipset real elegido, manteniendo Guest Additions.
+**Dispositivos PCI** (solo Linux): `lspci` muestra los dispositivos de hardware emulados por VirtualBox con nombres como "InnoTek Systemberatung GmbH VirtualBox Graphics Adapter" o "InnoTek VirtualBox Guest Service". El script de post-instalación para Linux crea un wrapper solo en `/usr/local/bin/lspci` (sin sobrescribir `/usr/bin/lspci`, e instalando `pciutils` antes si falta) que reemplaza estos nombres por los del chipset real elegido, manteniendo Guest Additions. En el host Linux, `vm-spoofer.sh` además empaqueta `post-install-linux.sh` en una ISO (`post-install-linux.iso`) y la adjunta automáticamente al DVD de la VM si está libre (cuando hay xorriso, genisoimage o mkisofs disponible), así el invitado la tiene en `/media/cdrom` sin copiar archivos a mano.
 
 **Periféricos de escritorio**: audio y micrófono se activan con audio-in/audio-out de VirtualBox. Para cámara se prioriza el passthrough de webcam de VirtualBox desde el launcher cuando está disponible. Los filtros USB quedan como opción manual para dispositivos externos concretos; no se seleccionan automáticamente para evitar capturas inesperadas.
 
@@ -57,14 +59,14 @@ El camuflaje abarca todas las capas que las herramientas de detección consultan
 | Paso | Qué hace | Por qué |
 |---|---|---|
 | Detectar VMs | Lista todas las VMs de VirtualBox con su SO, RAM, CPUs y estado | Para que elijas cuál camuflar sin tener que recordar nombres |
-| Preparar VM | Si la VM está encendida, guardada, pausada o bloqueada, la pone en estado "apagada" automáticamente | VirtualBox no permite cambiar configuración con la VM en uso |
+| Preparar VM | Detecta el estado de la VM y, previa confirmación del usuario, la apaga (`poweroff`) o descarta el estado guardado (`discardstate`) para dejarla "apagada" | VirtualBox no permite cambiar configuración con la VM en uso |
 | Fabricante | Aplica un perfil DMI/SMBIOS completo (sistema, BIOS, placa base, chasis, ACPI) | Es la capa más importante de detección |
-| CPU | Cambia el nombre del procesador que reporta el sistema | Coherencia con el perfil elegido |
+| CPU | Escribe el brand string de la CPU elegida en las hojas CPUID 0x80000002-4 (`VBoxManage modifyvm --cpuid-set`) | El invitado ve el nombre de la CPU del perfil (`/proc/cpuinfo`, `cpu.brand`), no la del host; solo cambia el nombre, no las prestaciones |
 | RAM/CPUs | Ajusta la RAM y cores de la VM | Permite simular un equipo con más recursos |
 | Disco | Cambia modelo, serial y firmware del disco virtual | Evita "VBOX HARDDISK" |
-| GPU | Cambia el nombre de la tarjeta gráfica (en Linux vía post-install) | Evita "VMware SVGA II Adapter" |
-| Red | Genera una MAC con prefijo del fabricante real | Evita el prefijo 08:00:27 de VirtualBox |
-| Chipset | Plantilla que cambia todos los dispositivos PCI (en Linux vía post-install) | Evita nombres de chipset virtual en lspci |
+| GPU | Solo se camufla en Linux (wrapper lspci del post-install); en Windows y macOS es cosmético porque la GPU la fija el driver VMSVGA | Evita "VirtualBox Graphics Adapter" (InnoTek) en el lspci de Linux |
+| Red | Genera una MAC con un prefijo OUI real del IEEE (OEM plausible del ecosistema) | Evita el prefijo 08:00:27 de VirtualBox |
+| Chipset | Plantilla que cambia todos los dispositivos PCI (solo en Linux vía post-install; cosmético en Windows y macOS) | Evita nombres de chipset virtual en lspci |
 | Periféricos | Activa audio/micro y permite webcam passthrough o USB externo opcional | Mantiene la VM como escritorio usable |
 
 ---
@@ -110,6 +112,7 @@ El camuflaje abarca todas las capas que las herramientas de detección consultan
 - jq (`sudo apt install jq`)
 - whiptail (`sudo apt install whiptail`)
 - Node.js y npm (`sudo apt install nodejs npm`)
+- xorriso (`sudo apt install xorriso`, opcional: empaqueta el post-install en ISO y la adjunta al DVD de la VM)
 
 ### macOS (Intel y Apple Silicon)
 - VirtualBox (https://www.virtualbox.org)
@@ -165,7 +168,7 @@ El asistente guía en 8 pasos:
 
 1. **Seleccionar VM** - detecta automáticamente las VMs instaladas
 2. **Fabricante** - elige el equipo a simular
-3. **Procesador** - CPU que aparecerá en el sistema
+3. **Procesador** - CPU de referencia del perfil (el brand string se aplica vía CPUID 0x80000002-4; solo el nombre, no las prestaciones)
 4. **RAM y CPUs** - recursos simulados (pueden ser mayores que los reales)
 5. **Disco, GPU y Red** - periféricos con generador de MAC (auto/manual/regenerar)
 6. **Chipset PCI** - plantilla de dispositivos PCI
@@ -356,11 +359,12 @@ Estas son las fuentes de información que consultan las herramientas de detecci�
 | `system.virtualHost` | DMI: nombre del host virtual | Alta | Sí |
 | `diskLayout.name` | Modelo del disco duro | Media | Sí |
 | `diskLayout.vendor` | Fabricante del disco | Media | Sí |
-| `graphics.vendor` | GPU (lspci en Linux, DMI en Windows) | Media | Sí |
+| `cpu.brand` | CPUID: nombre del procesador (hojas 0x80000002-4) | Media | Sí, el nombre vía `--cpuid-set` (las prestaciones siguen siendo las de la CPU del host) |
+| `graphics.vendor` | GPU (lspci en Linux, DMI en Windows) | Media | Sí en Linux (wrapper lspci); en Windows/macOS la GPU la fija el driver VMSVGA y no se camufla |
 | `networkInterfaces.mac` | Prefijo MAC de la tarjeta de red | Media | Sí |
 | `chassis.type` | Tipo de chasis (notebook, desktop, tablet) | Baja | Sí |
 | Módulos del kernel | vboxguest, vboxsf, vboxvideo | Media | No en OK VM Proctoring: Guest Additions deben funcionar |
-| Dispositivos PCI | lspci: VMware SVGA, InnoTek Guest Service | Media | Sí, nombres visibles por wrapper Linux opcional |
+| Dispositivos PCI | lspci: VirtualBox Graphics Adapter (InnoTek), InnoTek Guest Service | Media | Sí, nombres visibles por wrapper Linux opcional |
 | Combinación de todos | Correlación de múltiples fuentes | Muy alta | Sí |
 
 La detección más robusta combina varios indicadores. Un disco "Samsung" con fabricante "VirtualBox" sería sospechoso. VM Spoofer cambia todas las capas para que sean coherentes entre sí.
@@ -428,7 +432,7 @@ Desde gráficas integradas hasta las tarjetas dedicadas más potentes del mercad
 
 ### Tarjetas de red (22)
 
-Incluye adaptadores Wi-Fi 6, Wi-Fi 6E y Wi-Fi 7, además de Ethernet. Cada uno tiene su prefijo MAC OUI real registrado en el IEEE.
+Incluye adaptadores Wi-Fi 6, Wi-Fi 6E y Wi-Fi 7, además de Ethernet. Los prefijos MAC son OUI reales registrados en el IEEE, aunque corresponden a fabricantes/OEMs plausibles del ecosistema (una NIC Intel puede llevar un OUI de ASUS o LCFC, como ocurre en portátiles reales), no necesariamente al fabricante de la tarjeta.
 
 | Fabricante | Modelos |
 |---|---|
@@ -466,29 +470,30 @@ Cada plantilla cambia los nombres de todos los dispositivos PCI de la VM (host b
 | Interfaz | Menús en terminal | whiptail (gráfico) | dialog (gráfico) |
 | Dependencias | Solo VirtualBox | VirtualBox + jq + whiptail | VirtualBox + jq + dialog (brew) |
 | Detección arch | - | - | Intel / Apple Silicon |
-| Post-instalación | No necesaria | Opcional/recomendada (lspci + módulos) | No necesaria |
+| Post-instalación | No necesaria | Opcional/recomendada (wrapper lspci en /usr/local/bin, sin tocar /usr/bin) | No necesaria |
+| Camuflaje GPU/chipset PCI | Cosmético (solo documental) | Aplicado vía wrapper lspci del post-install | Cosmético (sin wrapper lspci en macOS) |
 | Verificación | PowerShell o Node.js | dmidecode, lspci o Node.js | Node.js |
 | Detección firmware | EFI/BIOS auto | EFI/BIOS auto | EFI/BIOS auto |
-| Gestión estados VM | Sí | Sí | Sí |
+| Gestión estados VM | Sí (con confirmación antes de apagar/descartar) | Sí (saved/paused/aborted + confirmación) | Sí (con confirmación antes de apagar/descartar) |
 | Generador MAC | Auto, manual, random | Auto, manual, random | Auto, manual, random |
 | Periféricos | Audio/micro + USB externo opcional | Audio/micro + USB externo opcional | Audio/micro + USB externo opcional |
-| VRDE/RDP VirtualBox | No se activa automáticamente | Desactivado por defecto, local-only si se habilita | Desactivado por defecto, local-only si se habilita |
+| VRDE/RDP VirtualBox | Desactivado explícito (`--vrde off`) | Desactivado por defecto; si se habilita: solo 127.0.0.1 y sin autenticación | Desactivado por defecto; si se habilita: solo 127.0.0.1 y sin autenticación |
 
 ---
 
 ## Preguntas frecuentes
 
 **La VM tiene que estar apagada para aplicar el camuflaje?**
-No. El script detecta el estado de la VM y la prepara automáticamente. Si está encendida la apaga, si está guardada descarta el estado, si está bloqueada fuerza el apagado. No tienes que hacer nada manualmente.
+No. El script detecta el estado de la VM y la prepara, pero ahora pide confirmación antes de apagarla (`poweroff`) o descartar un estado guardado (`discardstate`). En Linux también gestiona los estados guardada, pausada y abortada. Ten en cuenta que descartar el estado guardado destruye ese estado (el trabajo no guardado del invitado se pierde); el script te avisa antes de hacerlo.
 
 **Pierdo datos si aplico el camuflaje?**
-No. El script solo modifica metadatos de VirtualBox (el archivo .vbox de la VM). No toca los archivos dentro del disco virtual ni modifica el sistema operativo invitado.
+El camuflaje en sí solo modifica metadatos de VirtualBox (el archivo .vbox de la VM): no toca los archivos dentro del disco virtual ni modifica el sistema operativo invitado. La única pérdida posible viene de la gestión de estados: si la VM estaba encendida hay que apagarla y si estaba guardada hay que descartar el estado (`discardstate`), lo que destruye ese estado guardado y cualquier trabajo no guardado del invitado. El script pide confirmación antes de ambas operaciones.
 
 **Puedo revertir los cambios?**
 Sí. El script guarda un backup automático antes de aplicar los cambios, incluyendo extradata, recursos básicos, red, gráficos, paravirtualización, VRDE y una copia del `.vbox` cuando está disponible. Puedes restaurar la configuración original ejecutando el script de nuevo y eligiendo la opción "Restaurar".
 
 **El acceso remoto queda abierto?**
-No por defecto. En Linux y macOS, VRDE/RDP de VirtualBox queda desactivado salvo que lo habilites explícitamente. Si lo activas desde el asistente, se limita a `127.0.0.1` y al puerto local elegido.
+No por defecto. VRDE/RDP de VirtualBox queda desactivado salvo que lo habilites explícitamente (en Windows además se fuerza `--vrde off`). Si lo activas desde el asistente, se limita a `127.0.0.1` y al puerto local elegido. OJO: VRDE se habilita con autenticación nula (`--vrde-auth-type null`), es decir, RDP local SIN credenciales: cualquier proceso local del host puede conectarse al escritorio de la VM. No expongas ese puerto fuera de `127.0.0.1` ni lo uses en un host compartido.
 
 **Funciona con VMware, Hyper-V o KVM?**
 No. VM Spoofer es exclusivo para VirtualBox. Cada hipervisor tiene su propia forma de almacenar los identificadores de hardware y necesitaría un script diferente.
@@ -497,13 +502,13 @@ No. VM Spoofer es exclusivo para VirtualBox. Cada hipervisor tiene su propia for
 No. Los cambios son solo cosméticos (nombres e identificadores). El rendimiento de la VM no se ve afectado en absoluto.
 
 **Por qué en Linux hay un paso de post-instalación y en Windows no?**
-Porque `lspci` en Linux lee los identificadores directamente del bus PCI emulado, no del DMI. Windows no tiene un equivalente que haga eso; `systeminformation` en Windows lee del DMI que ya está cambiado desde fuera. En OK VM Proctoring, el post-install crea un wrapper para `lspci` pero no bloquea `vboxguest`, `vboxsf` ni `vboxvideo`, porque Guest Additions deben seguir funcionando.
+Porque `lspci` en Linux lee los identificadores directamente del bus PCI emulado, no del DMI. Windows no tiene un equivalente que haga eso; `systeminformation` en Windows lee del DMI que ya está cambiado desde fuera. En OK VM Proctoring, el post-install crea un wrapper para `lspci` solo en `/usr/local/bin/lspci` (sin sobrescribir `/usr/bin/lspci`) pero no bloquea `vboxguest`, `vboxsf` ni `vboxvideo`, porque Guest Additions deben seguir funcionando.
 
 **Puedo simular un Apple MacBook en una VM Windows?**
 Técnicamente sí, porque el configurador permite elegir cualquier perfil. Para entrega de OK VM Proctoring conviene mantener coherencia: Windows/Linux con perfiles PC normales y macOS con perfiles Apple cuando el guest realmente sea macOS. Si se fuerza un perfil Apple sobre Windows/Linux, debe quedar marcado como caso de prueba específico.
 
 **El generador de MAC es seguro?**
-Los prefijos MAC usados son OUI reales registrados en el IEEE por cada fabricante. Los últimos 3 octetos se generan aleatoriamente. Una MAC generada es indistinguible de la de un dispositivo real del mismo fabricante.
+Los prefijos MAC usados son OUI reales registrados en el IEEE, aunque no siempre corresponden al fabricante de la tarjeta elegida: se usan OUI de fabricantes/OEMs plausibles del ecosistema (por ejemplo, una NIC Intel con OUI de ASUS o LCFC, algo habitual en portátiles reales). Los últimos 3 octetos se generan aleatoriamente.
 
 **Qué pasa con cámara, micro y altavoces?**
 Audio y micrófono se activan con audio-in/audio-out de VirtualBox. Para cámara, el launcher incluye una opción de webcam passthrough sobre una VM arrancada. Los filtros USB siguen existiendo, pero son manuales y opcionales para dispositivos externos concretos.

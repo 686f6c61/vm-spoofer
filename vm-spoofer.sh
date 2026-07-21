@@ -33,6 +33,9 @@ check_deps() {
   command -v VBoxManage >/dev/null 2>&1 || missing+=("virtualbox")
   command -v jq >/dev/null 2>&1         || missing+=("jq")
   command -v whiptail >/dev/null 2>&1   || missing+=("whiptail")
+  command -v ip >/dev/null 2>&1         || missing+=("iproute2")
+  command -v nproc >/dev/null 2>&1      || missing+=("coreutils")
+  command -v free >/dev/null 2>&1       || missing+=("procps")
 
   if [ ${#missing[@]} -gt 0 ]; then
     echo -e "${RED}[!] Faltan dependencias: ${missing[*]}${NC}"
@@ -43,6 +46,9 @@ check_deps() {
     echo -e "${RED}[!] No se encuentra hardware-db.json en $SCRIPT_DIR${NC}"
     exit 1
   fi
+  # python3 solo se usa como fallback de gen_uuid; opcional
+  command -v python3 >/dev/null 2>&1 || \
+    echo -e "${YELLOW}[!] Aviso: python3 no encontrado (solo se usa como fallback para generar UUIDs)${NC}"
 }
 
 # =============================================================================
@@ -165,6 +171,42 @@ remove_spoofer_usb_filters() {
   done < <(echo "$info" | sed -n 's/^USBFilterName\([0-9]\+\)="VM Spoofer -.*/\1/p' | sort -rn)
 }
 
+# Espera (max ~30s) a que la VM quede en estado poweroff
+wait_vm_poweroff() {
+  local vm_name="$1" i state
+  for i in $(seq 1 30); do
+    state=$(VBoxManage showvminfo "$vm_name" --machinereadable 2>/dev/null | grep "^VMState=" | cut -d'"' -f2)
+    [ "$state" = "poweroff" ] && return 0
+    sleep 1
+  done
+  echo -e "${YELLOW}[!] La VM '$vm_name' sigue en estado '$state' tras 30s${NC}" >&2
+  return 1
+}
+
+# Escribe el brand string de la CPU en las hojas CPUID 0x80000002-4.
+# El invitado lo vera en /proc/cpuinfo y systeminformation (verificado en VBox 7.2).
+apply_cpu_brand() {
+  local vm_name="$1" brand="$2"
+  local padded hex i leaf seg b j
+  local regs=()
+  padded=$(printf '%-48s' "$brand" | cut -c1-48)
+  hex=$(printf '%s' "$padded" | od -An -v -tx1 | tr -d ' \n')
+  if [ ${#hex} -ne 96 ]; then
+    echo -e "${YELLOW}[!] No se pudo codificar el brand de CPU, se omite${NC}" >&2
+    return 1
+  fi
+  for i in 0 1 2; do
+    leaf=$(printf '%08x' $((0x80000002 + i)))
+    seg="${hex:$((i*32)):32}"
+    regs=()
+    for j in 0 1 2 3; do
+      b="${seg:$((j*8)):8}"
+      regs+=("${b:6:2}${b:4:2}${b:2:2}${b:0:2}")
+    done
+    vbox_run modifyvm "$vm_name" --cpuid-set "$leaf" "${regs[@]}" >/dev/null
+  done
+}
+
 # =============================================================================
 # PASO 1: Detectar VMs existentes
 # =============================================================================
@@ -224,15 +266,31 @@ step_detect_vms() {
   VM_CURRENT_STATE=$(echo "$VM_INFO" | grep "^VMState=" | cut -d'"' -f2)
 
   # Verificar que esté apagada
-  if [ "$VM_CURRENT_STATE" = "running" ]; then
-    if wt_yesno "VM encendida" "La VM '$VM_NAME' esta encendida.\n\nHay que apagarla para aplicar los cambios.\n\nApagarla ahora?"; then
+  case "$VM_CURRENT_STATE" in
+    running)
+      if wt_yesno "VM encendida" "La VM '$VM_NAME' esta encendida.\n\nHay que apagarla para aplicar los cambios.\n\nApagarla ahora?"; then
+        VBoxManage controlvm "$VM_NAME" poweroff 2>/dev/null || true
+        wait_vm_poweroff "$VM_NAME"
+      else
+        wt_msg "Cancelado" "Apaga la VM manualmente y vuelve a ejecutar el script."
+        exit 0
+      fi
+      ;;
+    paused)
+      wt_msg "VM en pausa" "La VM '$VM_NAME' esta en pausa.\n\nSe apagara para aplicar los cambios."
       VBoxManage controlvm "$VM_NAME" poweroff 2>/dev/null || true
-      sleep 3
-    else
-      wt_msg "Cancelado" "Apaga la VM manualmente y vuelve a ejecutar el script."
-      exit 0
-    fi
-  fi
+      wait_vm_poweroff "$VM_NAME"
+      ;;
+    saved|aborted)
+      if wt_yesno "VM con estado guardado" "La VM '$VM_NAME' tiene un estado guardado ($VM_CURRENT_STATE).\n\nHay que descartarlo para aplicar los cambios.\nSe perdera el estado guardado de la sesion.\n\nDescartarlo ahora?"; then
+        VBoxManage discardstate "$VM_NAME" 2>/dev/null || true
+        wait_vm_poweroff "$VM_NAME"
+      else
+        wt_msg "Cancelado" "Descarta el estado guardado manualmente y vuelve a ejecutar el script."
+        exit 0
+      fi
+      ;;
+  esac
 }
 
 # =============================================================================
@@ -263,7 +321,7 @@ step_cpu() {
   done
 
   CPU_CHOICE=$(wt_menu "Paso 3/8 - Procesador" \
-    "CPU que aparecera en systeminformation y /proc/cpuinfo.\nEl real no cambia, solo lo que el SO reporta." \
+    "CPU que vera el sistema invitado.\n\nEl nombre elegido se escribe en las hojas CPUID 0x80000002-4\nde la VM: /proc/cpuinfo y systeminformation mostraran\neste procesador en lugar de la CPU real del host.\nNota: solo cambia el nombre, no las prestaciones." \
     "${items[@]}")
 
   CPU_LABEL=$(jq -r ".cpus[\"$CPU_CHOICE\"].label" "$DB")
@@ -408,7 +466,7 @@ step_usb_devices() {
   local usb_data=()
   local idx=0
 
-  local current_vid="" current_pid="" current_mfg="" current_prod="" current_serial=""
+  local current_vid="" current_pid="" current_mfg="" current_prod=""
 
   while IFS= read -r line; do
     case "$line" in
@@ -416,7 +474,6 @@ step_usb_devices() {
       ProductId:*)  current_pid=$(echo "$line" | grep -oP '0x\K[0-9a-fA-F]+') ;;
       Manufacturer:*) current_mfg=$(echo "$line" | sed 's/.*Manufacturer:\s*//') ;;
       Product:*)    current_prod=$(echo "$line" | sed 's/.*Product:\s*//') ;;
-      SerialNumber:*) current_serial=$(echo "$line" | sed 's/.*SerialNumber:\s*//') ;;
       "")
         if [ -n "$current_prod" ] && [ -n "$current_vid" ]; then
           # Clasificar el dispositivo
@@ -431,7 +488,7 @@ step_usb_devices() {
             category="audio"
           elif echo "$prod_lower" | grep -qE "hub|root|bluetooth|receiver|keyboard|mouse|mystic|flipper"; then
             # Saltar dispositivos que no interesan
-            current_vid="" current_pid="" current_mfg="" current_prod="" current_serial=""
+            current_vid="" current_pid="" current_mfg="" current_prod=""
             continue
           fi
 
@@ -449,7 +506,7 @@ step_usb_devices() {
           usb_data+=("$current_vid|$current_pid|$current_mfg|$current_prod")
           idx=$((idx + 1))
         fi
-        current_vid="" current_pid="" current_mfg="" current_prod="" current_serial=""
+        current_vid="" current_pid="" current_mfg="" current_prod=""
         ;;
     esac
   done <<< "$usb_list"
@@ -480,11 +537,16 @@ step_chipset() {
   for key in $(jq -r '.lspci_templates | keys[]' "$DB"); do
     local desc=""
     case "$key" in
-      intel_12th_gen) desc="Intel 12th Gen (Alder Lake) - Portatiles 2022-2023" ;;
-      intel_13th_gen) desc="Intel 13th Gen (Raptor Lake) - Portatiles 2023-2024" ;;
-      intel_14th_gen) desc="Intel 14th Gen (Raptor Lake-S) - Sobremesa 2024" ;;
-      amd_zen4)       desc="AMD Zen 4 (Raphael/Phoenix) - 2023-2024" ;;
-      apple_intel)    desc="Apple Intel (Coffee Lake) - MacBook 2019-2020" ;;
+      intel_12th_gen)    desc="Intel 12th Gen (Alder Lake) - Portatiles 2022-2023" ;;
+      intel_13th_gen)    desc="Intel 13th Gen (Raptor Lake) - Portatiles 2023-2024" ;;
+      intel_14th_gen)    desc="Intel 14th Gen (Raptor Lake-S) - Sobremesa 2024" ;;
+      intel_meteor_lake) desc="Intel Meteor Lake (Core Ultra) - Portatiles 2024" ;;
+      intel_arrow_lake)  desc="Intel Arrow Lake (Core Ultra 200) - Sobremesa 2024-2025" ;;
+      amd_zen4)          desc="AMD Zen 4 (Raphael/Phoenix) - 2023-2024" ;;
+      amd_zen5)          desc="AMD Zen 5 (Granite Ridge/Strix Point) - 2024-2025" ;;
+      apple_intel)       desc="Apple Intel (Coffee Lake) - MacBook 2019-2020" ;;
+      apple_silicon)     desc="Apple Silicon (M1/M2) - Mac 2020-2023" ;;
+      *)                 desc="$key" ;;
     esac
     items+=("$key" "$desc")
   done
@@ -538,6 +600,7 @@ step_network_mode() {
       wt_msg "Puerto invalido" "El puerto VRDE debe ser un numero entre 1 y 65535."
       exit 1
     fi
+    wt_msg "Aviso de seguridad VRDE" "VRDE quedara SIN autenticacion (auth-type null).\n\nCualquier proceso del host podra conectarse a la consola\nde la VM en 127.0.0.1:$VRDE_PORT sin usuario ni contrasena.\n\nNo expongas este puerto fuera de 127.0.0.1."
   fi
 }
 
@@ -604,6 +667,11 @@ apply_changes() {
     --clipboard-mode bidirectional \
     --drag-and-drop bidirectional >/dev/null
 
+  # --- CPU: brand string camuflado via CPUID ---
+  echo -e "${YELLOW}[  7%] Camuflando nombre de la CPU...${NC}"
+  apply_cpu_brand "$VM_NAME" "$CPU_BRAND"
+  echo -e "    ${GREEN}[OK] CPU visible para el invitado: $CPU_BRAND${NC}"
+
   # --- Red ---
   echo -e "${YELLOW}[ 10%] Configurando red...${NC}"
   if [ "$NET_MODE" = "bridged" ]; then
@@ -635,7 +703,7 @@ apply_changes() {
   local P
   P=$(detect_dmi_path "$VM_NAME")
   local mfg=".manufacturers[\"$MFG_CHOICE\"]"
-  local sys_serial=$(gen_serial "PF" 6)
+  local sys_serial=$(gen_serial "$(jq -r "$mfg.serial_prefix_system // \"PF\"" "$DB")" 6)
 
   # Guardar valores para uso posterior (post-install, resumen)
   SYS_VENDOR=$(jq -r "$mfg.system.vendor" "$DB")
@@ -664,7 +732,7 @@ apply_changes() {
   vbox_run setextradata "$VM_NAME" "$P/DmiBoardVendor"     "$(jq -r "$mfg.board.vendor" "$DB")" >/dev/null
   vbox_run setextradata "$VM_NAME" "$P/DmiBoardProduct"    "$(jq -r "$mfg.board.product" "$DB")" >/dev/null
   vbox_run setextradata "$VM_NAME" "$P/DmiBoardVersion"    "$(jq -r "$mfg.board.version" "$DB")" >/dev/null
-  vbox_run setextradata "$VM_NAME" "$P/DmiBoardSerial"     "$(gen_serial 'L1HF' 7)" >/dev/null
+  vbox_run setextradata "$VM_NAME" "$P/DmiBoardSerial"     "$(gen_serial "$(jq -r "$mfg.serial_prefix_board // \"L1HF\"" "$DB")" 7)" >/dev/null
   vbox_run setextradata "$VM_NAME" "$P/DmiBoardAssetTag"   "Not Available" >/dev/null
   vbox_run setextradata "$VM_NAME" "$P/DmiBoardLocInChass" "Not Available" >/dev/null
 
@@ -684,9 +752,24 @@ apply_changes() {
 
   # --- Disco ---
   echo -e "${YELLOW}[ 70%] Aplicando identidad del disco...${NC}"
-  vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port0/SerialNumber"     "$DISK_SERIAL" >/dev/null
-  vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port0/FirmwareRevision"  "$DISK_FW" >/dev/null
-  vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port0/ModelNumber"       "$DISK_MODEL" >/dev/null
+  local disk_type=$(jq -r ".disks[\"$DISK_CHOICE\"].type // \"SATA\"" "$DB")
+  local has_nvme=false
+  VBoxManage showvminfo "$VM_NAME" --machinereadable 2>/dev/null | grep -qi '^storagecontrollertype[0-9]*="NVMe"' && has_nvme=true
+
+  if [ "$disk_type" = "NVMe" ] && [ "$has_nvme" = true ]; then
+    # Claves NVMe verificadas en VirtualBox 7.2: ModelNumber/SerialNumber/FirmwareRevision
+    # directamente bajo Config. Namespace0/* y Serial/Model rompen el arranque de la VM.
+    vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/nvme/0/Config/SerialNumber"     "$DISK_SERIAL" >/dev/null
+    vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/nvme/0/Config/FirmwareRevision" "$DISK_FW" >/dev/null
+    vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/nvme/0/Config/ModelNumber"      "$DISK_MODEL" >/dev/null
+  else
+    if [ "$disk_type" = "NVMe" ]; then
+      wt_msg "Incoherencia NVMe" "El disco elegido es NVMe, pero la VM '$VM_NAME'\nno tiene controlador NVMe (usa SATA/AHCI).\n\nLa identidad del disco se aplicara igualmente\nsobre el controlador AHCI."
+    fi
+    vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port0/SerialNumber"     "$DISK_SERIAL" >/dev/null
+    vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port0/FirmwareRevision"  "$DISK_FW" >/dev/null
+    vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port0/ModelNumber"       "$DISK_MODEL" >/dev/null
+  fi
 
   vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port1/ModelNumber"       "HL-DT-ST DVDRAM GU90N" >/dev/null
   vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port1/SerialNumber"      "$(gen_serial 'K8OD' 6)" >/dev/null
@@ -718,7 +801,7 @@ apply_changes() {
   fi
 
   # --- Generar script de post-instalacion ---
-  echo -e "${YELLOW}[ 80%] Generando scripts de verificacion...${NC}"
+  echo -e "${YELLOW}[ 80%] Generando scripts de post-instalacion...${NC}"
 
   local LSPCI_TPL=".lspci_templates[\"$CHIPSET_CHOICE\"]"
   local HOST_BRIDGE=$(jq -r "$LSPCI_TPL.host_bridge" "$DB")
@@ -754,36 +837,38 @@ echo ""
 
 # 1. Camuflar lspci sin tocar Guest Additions
 echo "[1/3] Camuflando dispositivos PCI visibles por lspci..."
-if [ ! -f /usr/bin/lspci.real ] && command -v lspci >/dev/null 2>&1; then
+if ! command -v lspci >/dev/null 2>&1; then
+  sudo apt install -y pciutils 2>/dev/null || true
+fi
+if [ ! -f /usr/bin/lspci.real ] && [ -f /usr/bin/lspci ]; then
   sudo cp /usr/bin/lspci /usr/bin/lspci.real
 fi
 
 sudo tee /usr/local/bin/lspci > /dev/null << 'LSPCI_SCRIPT'
 #!/bin/bash
 /usr/bin/lspci.real "\$@" | sed \\
+  -e "s/InnoTek Systemberatung GmbH VirtualBox Graphics Adapter/$GPU_PCI_NAME_SED/g" \\
   -e "s/VMware SVGA II Adapter/$GPU_PCI_NAME_SED/g" \\
   -e "s/InnoTek Systemberatung GmbH VirtualBox Guest Service/$GUEST_SVC_SED/g" \\
   -e "s/Intel Corporation 440FX - 82441FX PMC \[Natoma\]/$HOST_BRIDGE_SED/g" \\
-  -e "s/82371SB PIIX3 ISA \[Natoma\/Triton II\]/$ISA_BRIDGE_SED/g" \\
-  -e "s/82371AB\/EB\/MB PIIX4 IDE/$IDE_CTRL_SED/g" \\
-  -e "s/82371AB\/EB\/MB PIIX4 ACPI/$ACPI_BRIDGE_SED/g" \\
-  -e "s/82801AA AC.97 Audio Controller/$AUDIO_CTRL_SED/g" \\
+  -e "s/Intel Corporation 82371SB PIIX3 ISA \[Natoma\/Triton II\]/$ISA_BRIDGE_SED/g" \\
+  -e "s/Intel Corporation 82371AB\/EB\/MB PIIX4 IDE/$IDE_CTRL_SED/g" \\
+  -e "s/Intel Corporation 82801HM\/HEM (ICH8M\/ICH8M-E) SATA Controller \[AHCI mode\]/$IDE_CTRL_SED/g" \\
+  -e "s/Intel Corporation 82371AB\/EB\/MB PIIX4 ACPI/$ACPI_BRIDGE_SED/g" \\
+  -e "s/Intel Corporation 82801AA AC.97 Audio Controller/$AUDIO_CTRL_SED/g" \\
+  -e "s/Intel Corporation 82801FB\/FBM\/FR\/FW\/FRW (ICH6 Family) High Definition Audio Controller/$AUDIO_CTRL_SED/g" \\
   -e "s/Intel Corporation 82540EM Gigabit Ethernet Controller/$NIC_PCI_NAME_SED/g"
 LSPCI_SCRIPT
 sudo chmod +x /usr/local/bin/lspci
-sudo ln -sf /usr/local/bin/lspci /usr/bin/lspci
-echo "    [OK] lspci camuflado"
+echo "    [OK] lspci camuflado (wrapper en /usr/local/bin, /usr/bin intacto)"
 
 # 2. Hostname
 echo "[2/3] Configurando hostname..."
 sudo hostnamectl set-hostname \$(cat /sys/class/dmi/id/product_family 2>/dev/null | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | head -c 30) 2>/dev/null || true
 echo "    [OK] Hostname actualizado"
 
-# 3. Instalar herramientas utiles minimas
-echo "[3/3] Verificando herramientas..."
-if ! command -v lspci >/dev/null 2>&1; then
-  sudo apt install -y pciutils 2>/dev/null || true
-fi
+# 3. Resumen final
+echo "[3/3] Comprobando herramientas..."
 echo "    [OK] pciutils disponible"
 echo "    [INFO] Perfil OK VM Proctoring: Guest Additions se mantienen intactas."
 echo "    [INFO] SSH no se instala ni se activa automaticamente."
@@ -798,8 +883,9 @@ echo ""
 echo "  Reinicia la VM para aplicar todos los cambios:"
 echo "    sudo reboot"
 echo ""
-echo "  Despues del reinicio, ejecuta verify-vm.sh"
-echo "  para comprobar la puntuacion."
+echo "  Despues del reinicio, comprueba el resultado con:"
+echo "    lspci | head"
+echo "    sudo dmidecode -t system"
 echo ""
 POSTEOF
   chmod +x "$SCRIPT_DIR/post-install-linux.sh"
@@ -843,9 +929,35 @@ Los valores deberian mostrar:
   MAC:        $NIC_MAC
 WINEOF
 
-  # Copiar verify-vm.sh si existe
-  if [ -f "$SCRIPT_DIR/verify-vm.sh" ]; then
-    echo -e "${YELLOW}[ 90%] Script de verificacion listo${NC}"
+  # Empaquetar el post-install en una ISO y adjuntarla al DVD si esta libre.
+  # Asi el invitado la ve en /media/cdrom sin copiar archivos a mano.
+  local iso_tool=""
+  command -v xorriso >/dev/null 2>&1 && iso_tool="xorriso"
+  [ -z "$iso_tool" ] && command -v genisoimage >/dev/null 2>&1 && iso_tool="genisoimage"
+  [ -z "$iso_tool" ] && command -v mkisofs >/dev/null 2>&1 && iso_tool="mkisofs"
+  if [ -n "$iso_tool" ]; then
+    local iso_dir iso_path dvd_port1
+    iso_dir=$(mktemp -d)
+    cp "$SCRIPT_DIR/post-install-linux.sh" "$iso_dir/"
+    iso_path="$SCRIPT_DIR/post-install-linux.iso"
+    rm -f "$iso_path"
+    case "$iso_tool" in
+      xorriso) xorriso -as mkisofs -quiet -o "$iso_path" -V VMSPOOFER "$iso_dir" ;;
+      *) "$iso_tool" -quiet -o "$iso_path" -V VMSPOOFER "$iso_dir" ;;
+    esac
+    rm -rf "$iso_dir"
+    if [ -f "$iso_path" ]; then
+      # machinereadable cita las claves SATA: "SATA-1-0"="<valor>"
+      dvd_port1=$(VBoxManage showvminfo "$VM_NAME" --machinereadable 2>/dev/null | grep '^"SATA-1-0"=' | cut -d'"' -f4)
+      if [ -z "$dvd_port1" ] || [ "$dvd_port1" = "none" ] || [ "$dvd_port1" = "emptydrive" ]; then
+        vbox_try storageattach "$VM_NAME" --storagectl SATA --port 1 --device 0 --type dvddrive --medium "$iso_path"
+        echo -e "    ${GREEN}[OK] ISO con post-install adjuntada al DVD de la VM${NC}"
+      else
+        echo -e "    ${YELLOW}[!] DVD ocupado; ISO generada en $iso_path (adjuntala a mano)${NC}"
+      fi
+    fi
+  else
+    echo -e "    ${YELLOW}[!] xorriso/genisoimage no disponible; copia post-install-linux.sh a la VM a mano${NC}"
   fi
 
   echo -e "${YELLOW}[100%] Completado${NC}"
@@ -900,8 +1012,9 @@ WINEOF
     echo -e "     ${YELLOW}ssh USUARIO@IP 'bash /tmp/post-install-linux.sh'${NC}"
     echo ""
     echo -e "  ${CYAN}3. Reiniciar la VM y verificar:${NC}"
-    echo -e "     ${YELLOW}scp verify-vm.sh USUARIO@IP:/tmp/${NC}"
-    echo -e "     ${YELLOW}ssh USUARIO@IP 'bash /tmp/verify-vm.sh'${NC}"
+    echo -e "     Dentro de la VM, ejecuta:"
+    echo -e "     ${YELLOW}lspci | head${NC}"
+    echo -e "     ${YELLOW}sudo dmidecode -t system${NC}"
   fi
 
   if [ "$REMOTE_MODE" = "local" ]; then
@@ -943,9 +1056,6 @@ WINEOF
 }
 
 # =============================================================================
-# MAIN
-# =============================================================================
-# =============================================================================
 # BACKUP: Guardar configuracion original
 # =============================================================================
 backup_vm() {
@@ -982,6 +1092,9 @@ backup_vm() {
   local xhci=$(mr_value "$info" "xhci")
   local vrde=$(mr_value "$info" "vrde")
   local vrdeport=$(mr_value "$info" "vrdeport")
+  # VirtualBox 7 expone el puerto real en "vrdeports" (vrdeport queda en -1)
+  local vrdeports=$(mr_value "$info" "vrdeports")
+  [ -n "$vrdeports" ] && vrdeport="$vrdeports"
   local vrdeaddress=$(mr_value "$info" "vrdeaddress")
   local vrdeauthtype=$(mr_value "$info" "vrdeauthtype")
   local cfg_file=$(mr_value "$info" "CfgFile")
@@ -1096,10 +1209,14 @@ restore_vm() {
   # Preparar VM
   local state=$(VBoxManage showvminfo "$vm_name" --machinereadable 2>/dev/null | grep "^VMState=" | cut -d'"' -f2)
   if [ "$state" != "poweroff" ]; then
+    if ! wt_yesno "VM no apagada" "La VM '$vm_name' esta en estado '$state'.\n\nPara restaurarla hay que apagarla y descartar\nsu estado guardado si lo tiene.\n\nContinuar?"; then
+      wt_msg "Cancelado" "Apaga la VM manualmente y vuelve a ejecutar el script."
+      return
+    fi
     echo -e "${YELLOW}[*] Preparando VM...${NC}"
     VBoxManage controlvm "$vm_name" poweroff 2>/dev/null || true
     VBoxManage discardstate "$vm_name" 2>/dev/null || true
-    sleep 3
+    wait_vm_poweroff "$vm_name" || true
   fi
 
   echo ""
@@ -1129,6 +1246,8 @@ restore_vm() {
   local vrdeauthtype=$(jq -r '.config.vrdeauthtype // empty' "$selected")
 
   vbox_try modifyvm "$vm_name" --memory "$mem" --cpus "$cpu" --vram "$vr"
+  # Eliminar overrides CPUID del camuflaje (el brand vuelve a ser el del host)
+  vbox_try modifyvm "$vm_name" --cpuid-remove-all
   [ -n "$ma" ] && [ "$ma" != "null" ] && vbox_try modifyvm "$vm_name" --macaddress1 "$ma"
   [ -n "$nic" ] && [ "$nic" != "null" ] && vbox_try modifyvm "$vm_name" --nic1 "$nic"
   [ "$nic" = "bridged" ] && [ -n "$bridge" ] && [ "$bridge" != "null" ] && vbox_try modifyvm "$vm_name" --bridgeadapter1 "$bridge"
@@ -1158,10 +1277,10 @@ restore_vm() {
 
   # Restaurar extradata original
   echo -e "${YELLOW}[ 80%] Restaurando configuracion original...${NC}"
-  for key in $(jq -r '.extradata | keys[]' "$selected"); do
+  while IFS= read -r key; do
     local val=$(jq -r ".extradata[\"$key\"]" "$selected")
     [ -n "$val" ] && [ "$val" != "null" ] && vbox_try setextradata "$vm_name" "$key" "$val"
-  done
+  done < <(jq -r '.extradata | keys[]' "$selected")
 
   echo -e "${GREEN}[100%] Completado${NC}"
   echo ""

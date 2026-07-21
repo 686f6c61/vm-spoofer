@@ -179,7 +179,22 @@ function findBannedProgramMatch(processInfo, bannedPrograms) {
   }
 
   const text = processText(processInfo);
-  return bannedPrograms.find((program) => program.length >= 4 && text.includes(program)) || "";
+  const basenameTokens = [
+    processInfo.name,
+    processInfo.proc,
+    processInfo.command,
+    processInfo.path,
+  ]
+    .filter(Boolean)
+    .map(normalizeProgramToken)
+    .filter(Boolean);
+
+  return bannedPrograms.find((program) => {
+    if (program.length >= 5) return text.includes(program);
+    if (program.length < 4) return false;
+    // Short tokens (4 chars) only match process basenames, not arbitrary path text.
+    return basenameTokens.some((token) => token.includes(program));
+  }) || "";
 }
 
 module.exports = {

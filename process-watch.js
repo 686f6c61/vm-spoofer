@@ -47,8 +47,16 @@ try {
 
 const bannedProgramsPath = valueOf("--banned-programs");
 const bannedPlatform = valueOf("--banned-platform", "auto");
-const duration = Math.max(5, Math.min(Number(valueOf("--duration", "60")), 1800));
-const interval = Math.max(1, Math.min(Number(valueOf("--interval", "2")), 30));
+const durationArg = Number(valueOf("--duration", "60"));
+const intervalArg = Number(valueOf("--interval", "2"));
+
+if (!Number.isFinite(durationArg) || !Number.isFinite(intervalArg)) {
+  console.error(`Invalid numeric option: --duration '${valueOf("--duration", "60")}' --interval '${valueOf("--interval", "2")}'`);
+  process.exit(2);
+}
+
+const duration = Math.max(5, Math.min(durationArg, 1800));
+const interval = Math.max(1, Math.min(intervalArg, 30));
 const strictProcesses = hasFlag("--strict-processes");
 const includeLocalDetails = hasFlag("--include-local-details");
 const notes = [];
@@ -181,6 +189,12 @@ async function main() {
   if (notes.length > 0) {
     console.log("\n[NOTES]");
     for (const note of notes) console.log(`- ${note}`);
+  }
+
+  if (samples === 0) {
+    console.log("\nRESULT=ERROR");
+    console.error("No process samples were collected; the watch window produced no data.");
+    process.exit(2);
   }
 
   if (bannedMatches.size > 0 || vmProcessNotes.size > 0) {

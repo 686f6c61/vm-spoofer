@@ -11,11 +11,15 @@ usage() {
 Uso: sudo bash guest-cleanup-linux.sh [opciones]
 
 Opciones:
-  --strict       Desactiva servicios, purga paquetes guest y limpia artefactos.
+  --strict       Ademas, purga paquetes guest y elimina artefactos del sistema.
   --clean-logs   Limpia logs que pueden contener trazas antiguas del hipervisor.
+                 (--strict la activa automaticamente)
   --yes          No pedir confirmacion interactiva.
   --dry-run      Mostrar acciones sin ejecutarlas.
   --help         Mostrar ayuda.
+
+Sin opciones, el script siempre desactiva y enmascara los servicios guest
+conocidos y bloquea sus modulos del kernel (blacklist via modprobe).
 
 Este script no cambia DMI/SMBIOS ni PCI raw IDs. Solo limpia el sistema invitado.
 EOF
@@ -168,13 +172,18 @@ remove_artifacts() {
     /usr/bin/VBoxClient
     /usr/sbin/VBoxService
     /sbin/mount.vboxsf
-    /opt/VBoxGuestAdditions-*
     /opt/vmware-tools
-    "/Library/Application Support/VirtualBox Guest Additions"
   )
   for item in "${paths[@]}"; do
-    # shellcheck disable=SC2086
-    run rm -rf $item
+    run rm -rf -- "$item"
+  done
+
+  # /opt/VBoxGuestAdditions-* con glob explicito
+  shopt -s nullglob
+  local vga_dirs=(/opt/VBoxGuestAdditions-*)
+  shopt -u nullglob
+  for item in "${vga_dirs[@]}"; do
+    run rm -rf -- "$item"
   done
 
   local unit_links=(
@@ -194,6 +203,8 @@ remove_artifacts() {
   )
   for unit in "${unit_links[@]}"; do
     [ -e "$unit" ] || [ -L "$unit" ] || continue
+    # No borrar los symlinks de mascara (-> /dev/null) creados por disable_services
+    [ "$(readlink "$unit")" = "/dev/null" ] && continue
     run rm -f "$unit"
   done
 

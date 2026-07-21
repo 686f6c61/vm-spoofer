@@ -6,7 +6,7 @@ const readline = require("readline");
 
 const args = process.argv.slice(2);
 const providerArg = valueOf("--provider") || "auto";
-const duration = Math.max(3, Math.min(Number(valueOf("--duration") || 15), 120));
+const durationArg = Number(valueOf("--duration") || 15);
 const assumeYes = args.includes("--yes");
 
 function valueOf(name) {
@@ -26,6 +26,13 @@ if (args.includes("--help") || args.includes("-h")) {
   help();
   process.exit(0);
 }
+
+if (!Number.isFinite(durationArg)) {
+  console.error(`Invalid --duration value: '${valueOf("--duration")}'`);
+  process.exit(2);
+}
+
+const duration = Math.max(3, Math.min(durationArg, 120));
 
 function requireOptional(name) {
   try {
@@ -136,7 +143,7 @@ function runUiohook() {
     hook.start();
   } catch (error) {
     counts.errors.push(error && error.message ? error.message : String(error));
-    printResult(counts);
+    return counts;
   }
 
   return new Promise((resolve) => {
@@ -188,7 +195,7 @@ async function runKeyspy() {
     await listener.addListener(handler);
   } catch (error) {
     counts.errors.push(error && error.message ? error.message : String(error));
-    printResult(counts);
+    return counts;
   }
 
   return new Promise((resolve) => {

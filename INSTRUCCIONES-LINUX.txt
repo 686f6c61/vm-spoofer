@@ -69,7 +69,8 @@ CÓMO USAR
          Detecta automáticamente tus VMs de VirtualBox.
          Muestra SO, RAM, CPUs y estado de cada una.
          Si la VM está encendida, guardada o bloqueada,
-         el script la prepara automáticamente.
+         el script la prepara pidiéndote confirmación
+         antes de apagarla o descartar el estado guardado.
 
    [2/8] Fabricante
          Menú con todos los perfiles disponibles:
@@ -85,6 +86,11 @@ CÓMO USAR
          Intel i3 a i9, Intel Ultra (Meteor/Arrow Lake),
          AMD Ryzen 5-9 (Zen4/Zen5), Ryzen AI,
          Apple M1 a M4 Pro.
+         El nombre de la CPU elegida se aplica a la VM
+         (CPUID hojas 0x80000002-4 via --cpuid-set): el
+         invitado vera ese nombre en /proc/cpuinfo y en
+         cpu.brand en vez de la CPU del host.
+         Solo cambia el nombre, no las prestaciones.
 
    [4/8] RAM y CPUs
          Puedes asignar MÁS RAM de la que tiene la VM.
@@ -97,6 +103,8 @@ CÓMO USAR
          b) GPU: Intel (UHD, Iris, Arc A/B), AMD (Radeon,
             RX 7000-9000), NVIDIA (RTX 3000-5000, GTX),
             Apple M1-M4 GPU.
+            Nota: el nombre de la GPU se camufla dentro de la
+            VM Linux vía el wrapper lspci del post-install.
          c) Red: Generador de MAC con 3 opciones:
             - Auto: genera aleatoria con prefijo del fabricante
             - Manual: escribes la MAC que quieras
@@ -119,14 +127,26 @@ CÓMO USAR
          Elige NAT, puente o mantener la red actual.
          VRDE/RDP queda desactivado por defecto. Si lo activas,
          solo escucha en 127.0.0.1 y en el puerto elegido.
+         AVISO: VRDE se habilita SIN autenticación
+         (--vrde-auth-type null): es RDP local sin credenciales
+         y cualquier proceso local del host puede conectarse.
+         No lo expongas fuera de 127.0.0.1.
 
    [Resumen] Confirmar y aplicar
          Muestra resumen completo. Confirmar con OK.
 
 5. Post-instalación OK VM Proctoring (solo si la VM es Linux)
+   vm-spoofer.sh empaqueta post-install-linux.sh en una ISO
+   (post-install-linux.iso) y la adjunta automaticamente al
+   DVD de la VM si esta libre (requiere xorriso, genisoimage
+   o mkisofs en el host). Asi el invitado la tiene disponible
+   en /media/cdrom sin copiar archivos a mano.
    Dentro de la VM ejecutar:
-     bash post-install-linux.sh
+     bash /media/cdrom/post-install-linux.sh
+   (o bash post-install-linux.sh si la copiaste manualmente)
    Esto camufla lspci sin bloquear ni desinstalar Guest Additions.
+   El wrapper se instala SOLO en /usr/local/bin/lspci (no
+   sobrescribe /usr/bin/lspci) e instala pciutils antes si falta.
    El script no instala ni activa SSH automáticamente.
 
 6. Verificar el camuflaje (dentro de la VM)
@@ -263,10 +283,17 @@ CÓMO USAR
 PREGUNTAS FRECUENTES
 --------------------
 P: La VM tiene que estar apagada?
-R: No. El script la apaga solo si hace falta.
+R: No, pero si está encendida o guardada el script te
+   pedirá confirmación antes de apagarla (poweroff) o
+   descartar el estado guardado (discardstate). Ojo:
+   descartar el estado destruye el trabajo no guardado
+   del invitado.
 
 P: Pierdo datos si aplico el camuflaje?
-R: No. Solo cambia metadatos, no afecta a los archivos.
+R: El camuflaje solo cambia metadatos, no afecta a los
+   archivos. La única pérdida posible es si aceptas
+   descartar un estado guardado: se pierde el trabajo
+   no guardado de esa sesión. El script pide confirmación.
 
 P: Puedo revertir los cambios?
 R: Sí. El script guarda un backup automático antes de
@@ -280,7 +307,8 @@ R: No. Solo VirtualBox.
 
 P: Por qué hay un paso de post-instalación para Linux?
 R: Porque lspci lee directamente del hardware PCI, no
-   del DMI. El post-install crea un wrapper que cambia
+   del DMI. El post-install crea un wrapper solo en
+   /usr/local/bin/lspci (sin tocar /usr/bin/lspci) que cambia
    los nombres VMware/VirtualBox por los del chipset
    que elegiste. En OK VM Proctoring no bloquea módulos del kernel
    de VirtualBox porque Guest Additions deben funcionar.

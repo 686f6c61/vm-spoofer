@@ -11,15 +11,22 @@
 # =============================================================================
 
 $ErrorActionPreference = "Stop"
-$VBox = "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe"
+$VBox = if ($env:VBOX_MANAGE) { $env:VBOX_MANAGE } else { "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" }
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DBFile = Join-Path $ScriptDir "hardware-db.json"
 $BackupDir = Join-Path $ScriptDir "backups"
 
 # --- Verificar dependencias ---
 if (-not (Test-Path $VBox)) {
-    Write-Host "[!] VirtualBox no encontrado en: $VBox" -ForegroundColor Red
-    exit 1
+    # Intentar localizar VBoxManage en el PATH antes de abortar
+    $inPath = Get-Command "VBoxManage" -ErrorAction SilentlyContinue
+    if ($inPath) {
+        $VBox = $inPath.Source
+    } else {
+        Write-Host "[!] VirtualBox no encontrado en: $VBox" -ForegroundColor Red
+        Write-Host "    Instala VirtualBox o define la variable de entorno VBOX_MANAGE con la ruta de VBoxManage.exe" -ForegroundColor Red
+        exit 1
+    }
 }
 if (-not (Test-Path $DBFile)) {
     Write-Host "[!] hardware-db.json no encontrado en: $DBFile" -ForegroundColor Red
@@ -57,8 +64,14 @@ function Show-Menu {
     Write-Host ""
     do {
         $choice = Read-Host "Elige una opcion (1-$($Options.Count))"
-        $idx = [int]$choice - 1
-    } while ($idx -lt 0 -or $idx -ge $Options.Count)
+        $num = 0
+        $valid = [int]::TryParse($choice, [ref]$num)
+        $idx = $num - 1
+        if (-not $valid -or $idx -lt 0 -or $idx -ge $Options.Count) {
+            Write-Host "  Opcion no valida. Escribe un numero entre 1 y $($Options.Count)." -ForegroundColor Red
+            $idx = -1
+        }
+    } while ($idx -lt 0)
     return $Options[$idx]
 }
 
@@ -191,6 +204,17 @@ function Step-DetectVMs {
 
     # Preparar la VM: ponerla en estado poweroff sea cual sea su estado actual
     $st = $selected.State
+    if ($st -ne "poweroff" -and $st -ne "aborted") {
+        Write-Host ""
+        Write-Host "[!] La VM '$($selected.Name)' no esta apagada (estado: $st)." -ForegroundColor Red
+        Write-Host "    Para camuflarla hay que apagarla de forma forzada y/o descartar su estado guardado." -ForegroundColor Yellow
+        Write-Host "    Se perdera cualquier trabajo no guardado dentro del invitado." -ForegroundColor Yellow
+        $apagar = Read-Host "Continuar y apagar/descartar la VM? (s/n)"
+        if ($apagar -ne "s") {
+            Write-Host "Cancelado. Apaga la VM manualmente y vuelve a ejecutar el script." -ForegroundColor Yellow
+            exit 0
+        }
+    }
     if ($st -ne "poweroff") {
         Write-Host ""
         switch ($st) {
@@ -260,7 +284,7 @@ function Step-CPU {
         $cpu = $DB.cpus.$key
         $options += @{ Key = $key; Label = $cpu.label }
     }
-    $selected = Show-Menu -Title "Paso 3/8 - Procesador" -Prompt "CPU que aparecera en el sistema:" -Options $options
+    $selected = Show-Menu -Title "Paso 3/8 - Procesador" -Prompt "CPU del perfil (su nombre se escribe en las hojas CPUID 0x80000002-4 y el invitado la vera en systeminformation y el Administrador de tareas; solo cambia el nombre, no las prestaciones):" -Options $options
     return $selected.Key
 }
 
@@ -270,19 +294,27 @@ function Step-CPU {
 function Step-Resources {
     param([string]$CurrentRAM, [string]$CurrentCPUs)
 
+    # Validar valores actuales (pueden venir como "?" si no se pudieron leer)
+    $currentRamMB = 0
+    [void][int]::TryParse($CurrentRAM, [ref]$currentRamMB)
+    $currentCpuNum = 0
+    [void][int]::TryParse($CurrentCPUs, [ref]$currentCpuNum)
+    $ramLabel = if ($currentRamMB -gt 0) { "${currentRamMB}MB" } else { "desconocida" }
+    $cpuLabel = if ($currentCpuNum -gt 0) { "$currentCpuNum" } else { "desconocidos" }
+
     $ramOptions = @()
     foreach ($r in $DB.ram_options) {
-        $tag = if ($r.value -eq [int]$CurrentRAM) { " (actual)" } else { "" }
+        $tag = if ($currentRamMB -gt 0 -and $r.value -eq $currentRamMB) { " (actual)" } else { "" }
         $ramOptions += @{ Key = $r.value; Label = "$($r.label)$tag" }
     }
-    $ram = Show-Menu -Title "Paso 4a/8 - RAM simulada" -Prompt "RAM actual: ${CurrentRAM}MB. Puedes asignar mas de la que tiene:" -Options $ramOptions
+    $ram = Show-Menu -Title "Paso 4a/8 - RAM simulada" -Prompt "RAM actual: $ramLabel. Puedes asignar mas de la que tiene:" -Options $ramOptions
 
     $coreOptions = @()
     foreach ($c in $DB.cpu_cores_vm) {
-        $tag = if ($c.value -eq [int]$CurrentCPUs) { " (actual)" } else { "" }
+        $tag = if ($currentCpuNum -gt 0 -and $c.value -eq $currentCpuNum) { " (actual)" } else { "" }
         $coreOptions += @{ Key = $c.value; Label = "$($c.label)$tag" }
     }
-    $cores = Show-Menu -Title "Paso 4b/8 - Cores simulados" -Prompt "Cores actuales: $CurrentCPUs" -Options $coreOptions
+    $cores = Show-Menu -Title "Paso 4b/8 - Cores simulados" -Prompt "Cores actuales: $cpuLabel" -Options $coreOptions
 
     return @{ RAM = $ram.Key; CPUs = $cores.Key }
 }
@@ -305,7 +337,7 @@ function Step-GPU {
         $g = $DB.gpus.$key
         $options += @{ Key = $key; Label = $g.label }
     }
-    return (Show-Menu -Title "Paso 5b/8 - Tarjeta grafica" -Prompt "GPU que aparecera en lspci/systeminformation:" -Options $options).Key
+    return (Show-Menu -Title "Paso 5b/8 - Tarjeta grafica" -Prompt "GPU del perfil (solo coherencia documental: en Windows la grafica que ve el invitado la fija el driver VMSVGA):" -Options $options).Key
 }
 
 function Step-NIC {
@@ -375,7 +407,7 @@ function Step-Chipset {
         }
         $options += @{ Key = $key; Label = $desc }
     }
-    return (Show-Menu -Title "Paso 6/8 - Chipset PCI" -Prompt "Plantilla de chipset:" -Options $options).Key
+    return (Show-Menu -Title "Paso 6/8 - Chipset PCI" -Prompt "Plantilla de chipset (solo coherencia documental: el chipset PCI no se expone al invitado en Windows):" -Options $options).Key
 }
 
 # =============================================================================
@@ -432,6 +464,22 @@ function Step-USB {
 # =============================================================================
 # PASO 8: Confirmar y aplicar
 # =============================================================================
+function Apply-CpuBrand {
+    param([string]$VMName, [string]$Brand)
+
+    # El brand string de la CPU se escribe en las hojas CPUID 0x80000002-0x80000004:
+    # 48 bytes ASCII (padding de espacios), 4 registros de 32 bits little-endian por hoja
+    $bytes = [System.Text.Encoding]::ASCII.GetBytes($Brand.PadRight(48).Substring(0, 48))
+    for ($i = 0; $i -lt 3; $i++) {
+        $leaf = "{0:x8}" -f (0x80000002 + $i)
+        $regs = @()
+        for ($j = 0; $j -lt 4; $j++) {
+            $regs += "{0:x8}" -f [BitConverter]::ToUInt32($bytes, $i * 16 + $j * 4)
+        }
+        VBoxCmd (@("modifyvm", $VMName, "--cpuid-set", $leaf) + $regs) | Out-Null
+    }
+}
+
 function Apply-Spoof {
     param(
         [string]$VMName,
@@ -472,7 +520,10 @@ function Apply-Spoof {
 
     Write-Host ""
     Write-Host "[  5%] Ajustando RAM y CPUs..." -ForegroundColor Yellow
-    VBoxCmd @("modifyvm", $VMName, "--memory", $Resources.RAM, "--cpus", $Resources.CPUs, "--vram", "128", "--graphicscontroller", "vmsvga", "--accelerate3d", "on", "--paravirt-provider", "none", "--cpuid-portability-level", "0", "--audio-controller", "hda", "--audio-driver", "default", "--audio-enabled", "on", "--audio-in", "on", "--audio-out", "on", "--clipboard-mode", "bidirectional", "--drag-and-drop", "bidirectional") | Out-Null
+    VBoxCmd @("modifyvm", $VMName, "--memory", $Resources.RAM, "--cpus", $Resources.CPUs, "--vram", "128", "--graphicscontroller", "vmsvga", "--accelerate3d", "on", "--paravirt-provider", "none", "--cpuid-portability-level", "0", "--audio-controller", "hda", "--audio-driver", "default", "--audio-enabled", "on", "--audio-in", "on", "--audio-out", "on", "--clipboard-mode", "bidirectional", "--drag-and-drop", "bidirectional", "--vrde", "off") | Out-Null
+
+    Write-Host "[  8%] Camuflando nombre de CPU: $($DB.cpus.$CpuKey.brand)..." -ForegroundColor Yellow
+    Apply-CpuBrand -VMName $VMName -Brand $DB.cpus.$CpuKey.brand
 
     Write-Host "[ 10%] Configurando red..." -ForegroundColor Yellow
     VBoxCmd @("modifyvm", $VMName, "--macaddress1", $NicInfo.MAC) | Out-Null
@@ -528,11 +579,16 @@ function Apply-Spoof {
     VBoxCmd @("setextradata", $VMName, "VBoxInternal/Devices/ahci/0/Config/Port0/FirmwareRevision", $disk.firmware) | Out-Null
     VBoxCmd @("setextradata", $VMName, "VBoxInternal/Devices/ahci/0/Config/Port0/ModelNumber", $disk.model) | Out-Null
 
-    VBoxCmd @("setextradata", $VMName, "VBoxInternal/Devices/ahci/0/Config/Port1/ModelNumber", "HL-DT-ST DVDRAM GU90N") | Out-Null
-    VBoxCmd @("setextradata", $VMName, "VBoxInternal/Devices/ahci/0/Config/Port1/SerialNumber", (Gen-Serial "K8OD" 6)) | Out-Null
+    # Los perfiles Apple no llevan DVD-ROM generico; romperia la coherencia
+    if ($MfgKey -notlike "apple*") {
+        VBoxCmd @("setextradata", $VMName, "VBoxInternal/Devices/ahci/0/Config/Port1/ModelNumber", "HL-DT-ST DVDRAM GU90N") | Out-Null
+        VBoxCmd @("setextradata", $VMName, "VBoxInternal/Devices/ahci/0/Config/Port1/SerialNumber", (Gen-Serial "K8OD" 6)) | Out-Null
+    }
 
     Write-Host "[ 80%] USB opcional: $($USBDevices.Count) dispositivos..." -ForegroundColor Yellow
     VBoxTry @("modifyvm", $VMName, "--usb-xhci", "on")
+    # Limpiar filtros de ejecuciones anteriores antes de añadir los nuevos
+    Remove-SpooferUSBFilters -VMName $VMName
     for ($i = 0; $i -lt $USBDevices.Count; $i++) {
         $dev = $USBDevices[$i]
         VBoxTry @("usbfilter", "add", "$i", "--target", $VMName, "--name", "VM Spoofer - $($dev.Name)", "--vendorid", $dev.Vid, "--productid", $dev.Pid)
@@ -698,6 +754,16 @@ function Restore-VM {
     $vmInfo = VBoxCmd @("showvminfo", $VMName, "--machinereadable") | Out-String
     $state = if ($vmInfo -match 'VMState="(.+?)"') { $Matches[1] } else { "?" }
     if ($state -ne "poweroff") {
+        Write-Host ""
+        Write-Host "[!] La VM '$VMName' no esta apagada (estado: $state)." -ForegroundColor Red
+        Write-Host "    Para restaurarla hay que apagarla de forma forzada y/o descartar su estado guardado." -ForegroundColor Yellow
+        Write-Host "    Se perdera cualquier trabajo no guardado dentro del invitado." -ForegroundColor Yellow
+        $apagar = Read-Host "Continuar y apagar/descartar la VM? (s/n)"
+        if ($apagar -ne "s") {
+            Write-Host "Restauracion cancelada." -ForegroundColor Yellow
+            Read-Host "Pulsa Enter para volver"
+            return
+        }
         Write-Host "[*] Apagando VM..." -ForegroundColor Yellow
         VBoxTry @("controlvm", $VMName, "poweroff")
         VBoxTry @("discardstate", $VMName)
@@ -711,6 +777,8 @@ function Restore-VM {
     # Restaurar configuracion basica
     Write-Host "[ 20%] Restaurando recursos, red, graficos y acceso remoto..." -ForegroundColor Yellow
     VBoxTry @("modifyvm", $VMName, "--memory", $data.config.memory, "--cpus", $data.config.cpus, "--vram", $data.config.vram)
+    # Quitar todas las hojas CPUID personalizadas (nombre de CPU camuflado incluido)
+    VBoxTry @("modifyvm", $VMName, "--cpuid-remove-all")
     if ($data.config.macaddress1) {
         VBoxTry @("modifyvm", $VMName, "--macaddress1", $data.config.macaddress1)
     }
@@ -746,7 +814,8 @@ function Restore-VM {
     Write-Host "[ 80%] Restaurando configuracion original..." -ForegroundColor Yellow
     foreach ($key in $data.extradata.PSObject.Properties.Name) {
         $value = $data.extradata.$key
-        if ($value) {
+        # Comprobar existencia de la clave: un valor vacio tambien debe restaurarse
+        if ($null -ne $value) {
             VBoxTry @("setextradata", $VMName, $key, $value)
         }
     }

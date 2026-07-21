@@ -26,3 +26,11 @@ Before applying changes to a client VM:
 - Keep the generated `backups/` folder until validation is complete.
 - Review VRDE/RDP settings before network exposure.
 - Run restoration on a clone before using it on a production-like image.
+
+## VRDE/RDP Warning
+
+When VRDE is enabled from the wizard, it is bound to `127.0.0.1` but configured with null authentication (`--vrde-auth-type null`): the RDP endpoint has NO credentials and any local process on the host can connect to the VM desktop. Never expose that port beyond localhost and never enable it on a shared host.
+
+## guest-cleanup-linux.sh
+
+`guest-cleanup-linux.sh` performs strict guest cleanup: it purges VirtualBox Guest Additions, deletes tool artifacts and truncates system logs (anti-forensic behavior). It is destructive and irreversible; use it only on disposable VMs with a snapshot or export taken beforehand.

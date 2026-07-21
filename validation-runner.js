@@ -30,6 +30,7 @@ function help() {
   console.log("  --skip-advanced                Compatibility flag; keeps advanced checks disabled");
   console.log("  --require-advanced-pass        Treat out-of-scope diagnostic findings as delivery failure");
   console.log("  --run-input-hooks              Run input-hook-check.js");
+  console.log("  --input-hooks-skipped          Record the input hook step as skipped (e.g. no consent)");
   console.log("  --hook-provider <provider>     auto|uiohook-napi|keyspy (default: auto)");
   console.log("  --hook-duration <seconds>      Input hook test duration (default: 15)");
   console.log("  --yes                          Pass consent flag to input-hook-check.js");
@@ -58,6 +59,7 @@ const profilePath = valueOf("--profile");
 const runAdvanced = hasFlag("--advanced") && !hasFlag("--skip-advanced");
 const requireAdvancedPass = hasFlag("--require-advanced-pass");
 const runInputHooks = hasFlag("--run-input-hooks");
+const inputHooksSkipped = hasFlag("--input-hooks-skipped");
 const hookProvider = valueOf("--hook-provider", "auto");
 const hookDuration = valueOf("--hook-duration", "15");
 const consentYes = hasFlag("--yes");
@@ -70,6 +72,19 @@ const strictProcesses = hasFlag("--strict-processes");
 const broadHardware = hasFlag("--broad-hardware");
 const clientCommand = valueOf("--client-command");
 const includeLocalDetails = hasFlag("--include-local-details");
+
+function numericOption(name, value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    console.error(`Invalid numeric value for ${name}: '${value}'`);
+    process.exit(2);
+  }
+  return parsed;
+}
+
+const hookDurationSeconds = numericOption("--hook-duration", hookDuration);
+const processWatchDurationSeconds = numericOption("--process-watch-duration", processWatchDuration);
+numericOption("--process-watch-interval", processWatchInterval);
 
 if (runProcessWatch && !bannedProgramsPath) {
   console.error("--run-process-watch requires --banned-programs <file>");
@@ -246,7 +261,7 @@ function buildSummary(metadata, steps) {
     `| OK VM Proctoring systeminformation | ${statusLabel(common)} | ${common ? common.outputFile : "-"} |`,
     `| dynamic bannedPrograms process watch | ${statusLabel(processWatch)} | ${processWatch ? processWatch.outputFile : runProcessWatch ? "missing" : "not requested"} |`,
     `| out-of-scope proctoring diagnostics | ${statusLabel(advanced)} | ${advanced ? advanced.outputFile : "not requested"} |`,
-    `| input hook checks | ${statusLabel(input)} | ${input ? input.outputFile : runInputHooks ? "missing" : "not requested"} |`,
+    `| input hook checks | ${input ? statusLabel(input) : inputHooksSkipped ? "skipped" : "not run"} | ${input ? input.outputFile : runInputHooks ? "missing" : inputHooksSkipped ? "skipped (no consent)" : "not requested"} |`,
     `| client detector | ${statusLabel(client)} | ${client ? client.outputFile : clientCommand ? "missing" : "not requested"} |`,
     "",
     "## OK VM Proctoring Status",
@@ -348,7 +363,7 @@ function main() {
     ];
     if (consentYes) hookArgs.push("--yes");
     steps.push(runStep("input-hook", hookArgs, {
-      timeout: (Number(hookDuration) + 30) * 1000,
+      timeout: (hookDurationSeconds + 30) * 1000,
     }));
   }
 
@@ -367,7 +382,7 @@ function main() {
     ];
     if (strictProcesses) watchArgs.push("--strict-processes");
     steps.push(runStep("process-watch", watchArgs, {
-      timeout: (Number(processWatchDuration) + 30) * 1000,
+      timeout: (processWatchDurationSeconds + 30) * 1000,
     }));
   }
 

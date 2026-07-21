@@ -40,6 +40,8 @@ The default `check.js` scope matches the calls observed in the target bundle:
 - `si.mem()`
 - `si.cpu()`
 
+Note on `si.cpu()`: the CPU brand string IS camouflaged. The scripts write the chosen profile's brand into CPUID leaves 0x80000002-4 via `VBoxManage modifyvm --cpuid-set` (verified on VirtualBox 7.2.6 with a Linux guest: `/proc/cpuinfo` and `cpu.brand` report the profile CPU, e.g. "Intel(R) Core(TM) i5-1235U", instead of the host CPU). Only the name changes, not the actual performance/features; restoring removes the overrides with `--cpuid-remove-all`.
+
 It also explicitly fails when `si.system().virtual` is `true` or when `virtualHost` contains a known VM vendor.
 
 `si.processes()` is run because the target app compares the process inventory with `bannedPrograms`. When that list is available, validate it with:

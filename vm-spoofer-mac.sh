@@ -152,8 +152,18 @@ gen_serial() {
 gen_mac_suffix() { printf '%02X:%02X:%02X' $((RANDOM%256)) $((RANDOM%256)) $((RANDOM%256)); }
 
 gen_uuid() {
-  uuidgen 2>/dev/null | tr '[:upper:]' '[:lower:]' || \
-  python3 -c "import uuid; print(uuid.uuid4())" 2>/dev/null
+  local uuid_out
+  uuid_out=$(uuidgen 2>/dev/null | tr '[:upper:]' '[:lower:]')
+  if [ -z "$uuid_out" ]; then
+    uuid_out=$(python3 -c "import uuid; print(uuid.uuid4())" 2>/dev/null)
+  fi
+  echo "$uuid_out"
+}
+
+# Quita caracteres de control (incluido ESC) para imprimir
+# nombres de VM de forma segura en echo -e y dialog
+sanitize_display() {
+  printf '%s' "$1" | tr -d '\000-\037\177'
 }
 
 die() {
@@ -173,6 +183,30 @@ vbox_run() {
 
 vbox_try() {
   "$VBOX" "$@" >/dev/null 2>&1 || true
+}
+
+# Escribe el brand string de la CPU en las hojas CPUID 0x80000002-4.
+# El invitado lo verá en /proc/cpuinfo y systeminformation (verificado en VBox 7.2).
+apply_cpu_brand() {
+  local vm_name="$1" brand="$2"
+  local padded hex i leaf seg b j
+  local regs=()
+  padded=$(printf '%-48s' "$brand" | cut -c1-48)
+  hex=$(printf '%s' "$padded" | od -An -v -tx1 | tr -d ' \n')
+  if [ ${#hex} -ne 96 ]; then
+    echo -e "${YELLOW}[!] No se pudo codificar el brand de CPU, se omite${NC}" >&2
+    return 1
+  fi
+  for i in 0 1 2; do
+    leaf=$(printf '%08x' $((0x80000002 + i)))
+    seg="${hex:$((i*32)):32}"
+    regs=()
+    for j in 0 1 2 3; do
+      b="${seg:$((j*8)):8}"
+      regs+=("${b:6:2}${b:4:2}${b:2:2}${b:0:2}")
+    done
+    vbox_run modifyvm "$vm_name" --cpuid-set "$leaf" "${regs[@]}" >/dev/null
+  done
 }
 
 mr_value() {
@@ -235,7 +269,6 @@ step_detect_vms() {
 
   while IFS= read -r line; do
     local name=$(echo "$line" | sed 's/"\(.*\)".*/\1/')
-    local uuid=$(echo "$line" | grep -oP '\{.*\}' 2>/dev/null || echo "$line" | sed 's/.*{\(.*\)}/{\1}/')
 
     local info=$("$VBOX" showvminfo "$name" --machinereadable 2>/dev/null)
     local os=$(echo "$info" | grep "^ostype=" | cut -d'"' -f2)
@@ -272,6 +305,7 @@ step_detect_vms() {
   VM_NAME=$(dl_menu "Paso 1/8 - Selecciona una VM" \
     "Mac $MAC_TYPE detectado.\nSe han encontrado $vm_count máquinas virtuales.\nElige la que quieras camuflar:" \
     "${items[@]}")
+  VM_DISPLAY=$(sanitize_display "$VM_NAME")
 
   # Guardar info actual
   VM_INFO=$("$VBOX" showvminfo "$VM_NAME" --machinereadable 2>/dev/null)
@@ -283,19 +317,46 @@ step_detect_vms() {
   # Preparar VM
   local st="$VM_CURRENT_STATE"
   if [ "$st" != "poweroff" ]; then
+    local warn=""
+    case "$st" in
+      running) warn="La VM está ENCENDIDA. Se apagará de forma forzada (poweroff)." ;;
+      saved)   warn="La VM tiene un estado GUARDADO. Se descartará (discardstate)." ;;
+      paused)  warn="La VM está PAUSADA. Se apagará de forma forzada (poweroff)." ;;
+      *)       warn="La VM está en estado '$st'. Se apagará y/o descartará su estado." ;;
+    esac
+    if ! dl_yesno "Confirmar apagado" \
+      "VM: $VM_DISPLAY\n\n$warn\n\nATENCIÓN: se perderá cualquier trabajo\nno guardado dentro de la VM.\n\n¿Continuar?"; then
+      clear
+      echo "Cancelado."
+      exit 0
+    fi
+
     clear
     case "$st" in
-      running) echo -e "${YELLOW}[*] La VM está encendida. Apagándola...${NC}"
-               "$VBOX" controlvm "$VM_NAME" poweroff 2>/dev/null; sleep 3 ;;
-      saved)   echo -e "${YELLOW}[*] La VM está guardada. Descartando estado...${NC}"
-               "$VBOX" discardstate "$VM_NAME" 2>/dev/null; sleep 2 ;;
-      paused)  echo -e "${YELLOW}[*] La VM está pausada. Apagándola...${NC}"
-               "$VBOX" controlvm "$VM_NAME" poweroff 2>/dev/null; sleep 3 ;;
+      running|paused)
+               echo -e "${YELLOW}[*] Apagando la VM...${NC}"
+               "$VBOX" controlvm "$VM_NAME" poweroff 2>/dev/null ;;
+      saved)   echo -e "${YELLOW}[*] Descartando estado guardado...${NC}"
+               "$VBOX" discardstate "$VM_NAME" 2>/dev/null ;;
       *)       echo -e "${YELLOW}[*] Estado: $st. Preparando VM...${NC}"
                "$VBOX" controlvm "$VM_NAME" poweroff 2>/dev/null || true
-               "$VBOX" discardstate "$VM_NAME" 2>/dev/null || true; sleep 2 ;;
+               "$VBOX" discardstate "$VM_NAME" 2>/dev/null || true ;;
     esac
-    echo -e "${GREEN}[OK] VM lista.${NC}"
+
+    # Esperar a que la VM quede apagada (máx ~30s)
+    local cur_state="" waited=0
+    while [ $waited -lt 30 ]; do
+      cur_state=$("$VBOX" showvminfo "$VM_NAME" --machinereadable 2>/dev/null | grep "^VMState=" | cut -d'"' -f2)
+      [ "$cur_state" = "poweroff" ] && break
+      sleep 1
+      waited=$((waited + 1))
+    done
+    if [ "$cur_state" = "poweroff" ]; then
+      echo -e "${GREEN}[OK] VM lista.${NC}"
+    else
+      echo -e "${RED}[!] La VM no quedó apagada en 30s (estado: ${cur_state:-desconocido}).${NC}"
+      exit 1
+    fi
   fi
 }
 
@@ -310,7 +371,7 @@ step_manufacturer() {
   done
 
   MFG_CHOICE=$(dl_menu "Paso 2/8 - Perfil de hardware" \
-    "VM: $VM_NAME ($VM_CURRENT_OS)\nRAM: ${VM_CURRENT_RAM}MB | CPUs: $VM_CURRENT_CPUS\nMac: $MAC_TYPE\n\nElige el equipo que quieres simular:" \
+    "VM: $VM_DISPLAY ($VM_CURRENT_OS)\nRAM: ${VM_CURRENT_RAM}MB | CPUs: $VM_CURRENT_CPUS\nMac: $MAC_TYPE\n\nElige el equipo que quieres simular:" \
     "${items[@]}")
 
   MFG_LABEL=$(jq -r ".manufacturers[\"$MFG_CHOICE\"].label" "$DB")
@@ -327,7 +388,7 @@ step_cpu() {
   done
 
   CPU_CHOICE=$(dl_menu "Paso 3/8 - Procesador" \
-    "CPU que aparecerá en el sistema.\nTu Mac es $MAC_TYPE." \
+    "CPU que verá el sistema invitado.\n\nEl nombre elegido se escribe en las hojas CPUID 0x80000002-4\nde la VM: /proc/cpuinfo y systeminformation mostrarán\neste procesador en lugar de la CPU real del host.\nNota: solo cambia el nombre, no las prestaciones.\nTu Mac es $MAC_TYPE." \
     "${items[@]}")
 
   CPU_LABEL=$(jq -r ".cpus[\"$CPU_CHOICE\"].label" "$DB")
@@ -395,7 +456,7 @@ step_peripherals() {
   done
 
   GPU_CHOICE=$(dl_menu "Paso 5b/8 - Tarjeta gráfica" \
-    "GPU que aparecerá en el sistema:" \
+    "GPU del perfil simulado (solo documentación).\nEn macOS NO se aplica camuflaje de GPU:\nla VM usará siempre el adaptador VMSVGA." \
     "${gpu_items[@]}")
 
   GPU_PCI_NAME=$(jq -r ".gpus[\"$GPU_CHOICE\"].pci_name" "$DB")
@@ -409,7 +470,7 @@ step_peripherals() {
   done
 
   NIC_CHOICE=$(dl_menu "Paso 5c/8 - Tarjeta de red" \
-    "Adaptador de red y prefijo MAC:" \
+    "Adaptador de red del perfil y prefijo MAC.\nEn macOS NO se camufla el nombre PCI del adaptador." \
     "${nic_items[@]}")
 
   NIC_MAC_PREFIX=$(jq -r ".nics[\"$NIC_CHOICE\"].mac_prefix" "$DB")
@@ -465,7 +526,7 @@ step_chipset() {
   done
 
   CHIPSET_CHOICE=$(dl_menu "Paso 6/8 - Chipset PCI" \
-    "Plantilla de chipset.\nTu Mac es $MAC_TYPE." \
+    "Plantilla de chipset del perfil (solo documentación).\nEn macOS NO se aplica camuflaje de chipset PCI.\nTu Mac es $MAC_TYPE." \
     "${items[@]}")
 }
 
@@ -605,10 +666,12 @@ step_network_mode() {
   VRDE_ADDRESS="127.0.0.1"
   if [ "$REMOTE_MODE" = "local" ]; then
     VRDE_PORT=$(dl_input "Puerto VRDE" "Puerto local para conectar por RDP:" "$VRDE_PORT")
-    if ! echo "$VRDE_PORT" | grep -Eq '^[0-9]{2,5}$' || [ "$VRDE_PORT" -lt 1 ] || [ "$VRDE_PORT" -gt 65535 ]; then
+    if ! echo "$VRDE_PORT" | grep -Eq '^[0-9]{1,5}$' || [ "$VRDE_PORT" -lt 1 ] || [ "$VRDE_PORT" -gt 65535 ]; then
       dl_msg "Puerto inválido" "El puerto VRDE debe ser un número entre 1 y 65535."
       exit 1
     fi
+    dl_msg "VRDE sin autenticación" \
+      "VRDE quedará activo SIN autenticación (auth null).\n\nCualquier proceso local podrá conectar a la consola\nde la VM por RDP en 127.0.0.1:$VRDE_PORT sin contraseña.\n\nEl acceso queda limitado a 127.0.0.1 (solo este Mac)."
   fi
 }
 
@@ -618,18 +681,23 @@ step_network_mode() {
 show_summary() {
   local usb_count=${#USB_FILTERS[@]}
 
-  local summary="VM: $VM_NAME
+  local mac_line="$NIC_MAC"
+  if [ "$NET_MODE" = "keep" ]; then
+    mac_line="se conserva la MAC actual de la VM (sin cambios)"
+  fi
+
+  local summary="VM: $VM_DISPLAY
 SO: $VM_CURRENT_OS
 Mac: $MAC_TYPE
 
 Equipo simulado: $MFG_LABEL
-CPU: $CPU_LABEL
+CPU: $CPU_LABEL (se escribe vía CPUID; el invitado la verá)
 RAM: ${VM_CURRENT_RAM}MB --> ${VM_RAM}MB ($((VM_RAM/1024))GB)
 CPUs: $VM_CURRENT_CPUS --> $VM_CPUS
 Disco: $DISK_MODEL
-GPU: $GPU_LABEL
-MAC: $NIC_MAC
-Chipset: $CHIPSET_CHOICE
+GPU: $GPU_LABEL (perfil; la VM usará VMSVGA)
+MAC: $mac_line
+Chipset: $CHIPSET_CHOICE (perfil; no se camufla el chipset PCI)
 Red: $NET_MODE
 Acceso remoto: $REMOTE_MODE
 USB: $usb_count dispositivos"
@@ -647,11 +715,11 @@ backup_vm() {
   local backup_file="$BACKUP_DIR/${backup_name}.backup.json"
 
   if [ -f "$backup_file" ]; then
-    echo -e "${CYAN}[*] Backup de '$VM_NAME' ya existe (configuración original conservada).${NC}"
+    echo -e "${CYAN}[*] Backup de '$VM_DISPLAY' ya existe (configuración original conservada).${NC}"
     return
   fi
 
-  echo -e "${YELLOW}[*] Guardando backup original de '$VM_NAME'...${NC}"
+  echo -e "${YELLOW}[*] Guardando backup original de '$VM_DISPLAY'...${NC}"
 
   local info=$("$VBOX" showvminfo "$VM_NAME" --machinereadable 2>/dev/null)
   local memory=$(mr_value "$info" "memory")
@@ -684,8 +752,11 @@ backup_vm() {
   local extradata="{}"
   while IFS= read -r line; do
     if echo "$line" | grep -q "^Key:"; then
-      local key=$(echo "$line" | sed 's/Key: \(.*\), Value:.*/\1/')
-      local val=$(echo "$line" | sed 's/.*Value: //')
+      # Cortar solo en la primera aparición de ", Value: " para no
+      # truncar valores que contengan el separador
+      local key="${line#Key: }"
+      key="${key%%, Value: *}"
+      local val="${line#*, Value: }"
       extradata=$(jq -c --arg key "$key" --arg val "$val" '. + {($key): $val}' <<< "$extradata")
     fi
   done < <("$VBOX" getextradata "$VM_NAME" enumerate 2>/dev/null)
@@ -771,14 +842,15 @@ restore_vm() {
   local selected=$(dl_menu "Restaurar VM" "Backups disponibles:" "${items[@]}")
 
   local vm_name=$(jq -r '.vm_name' "$selected")
+  local vm_display=$(sanitize_display "$vm_name")
 
   if ! "$VBOX" showvminfo "$vm_name" &>/dev/null; then
-    dl_msg "Error" "La VM '$vm_name' ya no existe."
+    dl_msg "Error" "La VM '$vm_display' ya no existe."
     return
   fi
 
   clear
-  echo -e "${YELLOW}Restaurando '$vm_name'...${NC}"
+  echo -e "${YELLOW}Restaurando '$vm_display'...${NC}"
 
   # Preparar VM
   "$VBOX" controlvm "$vm_name" poweroff 2>/dev/null || true
@@ -807,6 +879,8 @@ restore_vm() {
   local vrdeauthtype=$(jq -r '.config.vrdeauthtype // empty' "$selected")
 
   vbox_try modifyvm "$vm_name" --memory "$mem" --cpus "$cpu" --vram "$vr"
+  # Eliminar overrides CPUID del camuflaje (el brand vuelve a ser el del host)
+  vbox_try modifyvm "$vm_name" --cpuid-remove-all
   [ -n "$ma" ] && [ "$ma" != "null" ] && vbox_try modifyvm "$vm_name" --macaddress1 "$ma"
   [ -n "$nic" ] && [ "$nic" != "null" ] && vbox_try modifyvm "$vm_name" --nic1 "$nic"
   [ "$nic" = "bridged" ] && [ -n "$bridge" ] && [ "$bridge" != "null" ] && vbox_try modifyvm "$vm_name" --bridgeadapter1 "$bridge"
@@ -836,11 +910,11 @@ restore_vm() {
 
   # Restaurar extradata original
   for key in $(jq -r '.extradata | keys[]' "$selected"); do
-    local val=$(jq -r ".extradata[\"$key\"]" "$selected")
+    local val=$(jq -r --arg key "$key" '.extradata[$key]' "$selected")
     [ -n "$val" ] && [ "$val" != "null" ] && vbox_try setextradata "$vm_name" "$key" "$val"
   done
 
-  echo -e "${GREEN}[OK] '$vm_name' restaurada.${NC}"
+  echo -e "${GREEN}[OK] '$vm_display' restaurada.${NC}"
   read -p "Pulsa Enter para continuar..."
 }
 
@@ -851,7 +925,7 @@ apply_changes() {
   clear
   echo ""
   echo -e "${BOLD}============================================${NC}"
-  echo -e "${BOLD}  Aplicando camuflaje a '$VM_NAME'${NC}"
+  echo -e "${BOLD}  Aplicando camuflaje a '$VM_DISPLAY'${NC}"
   echo -e "${BOLD}  Mac: $MAC_TYPE${NC}"
   echo -e "${BOLD}============================================${NC}"
   echo ""
@@ -864,6 +938,11 @@ apply_changes() {
     --paravirt-provider none --cpuid-portability-level 0 \
     --clipboard-mode bidirectional \
     --drag-and-drop bidirectional >/dev/null
+
+  # CPU: brand string camuflado vía CPUID
+  echo -e "${YELLOW}[  7%] Camuflando nombre de la CPU...${NC}"
+  apply_cpu_brand "$VM_NAME" "$CPU_BRAND"
+  echo -e "    ${GREEN}[OK] CPU visible para el invitado: $CPU_BRAND${NC}"
 
   # Red
   echo -e "${YELLOW}[ 10%] Configurando red...${NC}"
@@ -879,7 +958,7 @@ apply_changes() {
   if [ "$REMOTE_MODE" = "local" ]; then
     vbox_run modifyvm "$VM_NAME" --vrde on --vrde-address "$VRDE_ADDRESS" --vrde-port "$VRDE_PORT" --vrde-auth-type null >/dev/null
     vbox_run modifyvm "$VM_NAME" --vrde-property "Security/Method=Negotiate" >/dev/null
-    echo -e "    ${GREEN}[OK] VRDE activo solo en $VRDE_ADDRESS:$VRDE_PORT${NC}"
+    echo -e "    ${GREEN}[OK] VRDE activo solo en $VRDE_ADDRESS:$VRDE_PORT (sin autenticación)${NC}"
   else
     vbox_run modifyvm "$VM_NAME" --vrde off >/dev/null
     echo -e "    ${GREEN}[OK] VRDE desactivado${NC}"
@@ -899,7 +978,9 @@ apply_changes() {
   # DMI
   echo -e "${YELLOW}[ 30%] DMI: Sistema...${NC}"
   local mfg=".manufacturers[\"$MFG_CHOICE\"]"
-  local sys_serial=$(gen_serial "PF" 6)
+  local sys_prefix=$(jq -r "$mfg.serial_prefix_system // \"PF\"" "$DB")
+  local board_prefix=$(jq -r "$mfg.serial_prefix_board // \"L1HF\"" "$DB")
+  local sys_serial=$(gen_serial "$sys_prefix" 6)
 
   SYS_VENDOR=$(jq -r "$mfg.system.vendor" "$DB")
   SYS_PRODUCT=$(jq -r "$mfg.system.product" "$DB")
@@ -925,7 +1006,7 @@ apply_changes() {
   vbox_run setextradata "$VM_NAME" "$P/DmiBoardVendor"     "$(jq -r "$mfg.board.vendor" "$DB")" >/dev/null
   vbox_run setextradata "$VM_NAME" "$P/DmiBoardProduct"    "$(jq -r "$mfg.board.product" "$DB")" >/dev/null
   vbox_run setextradata "$VM_NAME" "$P/DmiBoardVersion"    "$(jq -r "$mfg.board.version" "$DB")" >/dev/null
-  vbox_run setextradata "$VM_NAME" "$P/DmiBoardSerial"     "$(gen_serial 'L1HF' 7)" >/dev/null
+  vbox_run setextradata "$VM_NAME" "$P/DmiBoardSerial"     "$(gen_serial "$board_prefix" 7)" >/dev/null
   vbox_run setextradata "$VM_NAME" "$P/DmiBoardAssetTag"   "Not Available" >/dev/null
   vbox_run setextradata "$VM_NAME" "$P/DmiBoardLocInChass" "Not Available" >/dev/null
 
@@ -946,9 +1027,33 @@ apply_changes() {
   vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port0/FirmwareRevision"  "$DISK_FW" >/dev/null
   vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port0/ModelNumber"       "$DISK_MODEL" >/dev/null
 
-  vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port1/ModelNumber"       "HL-DT-ST DVDRAM GU90N" >/dev/null
-  vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port1/SerialNumber"      "$(gen_serial 'K8OD' 6)" >/dev/null
-  vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port1/FirmwareRevision"  "A101" >/dev/null
+  # Port1: solo renombrar si hay un lector DVD en ese puerto y el
+  # perfil no es Apple (un DVD-ROM LG rompería la coherencia)
+  # machinereadable cita las claves SATA ("SATA-1-0"="..."): se normalizan
+  local sata_info=$("$VBOX" showvminfo "$VM_NAME" --machinereadable 2>/dev/null | sed 's/^"\([^"]*\)"=/\1=/')
+  local port1_type=$(mr_value "$sata_info" "SATA-DeviceType-1-0")
+  local port1_media=$(mr_value "$sata_info" "SATA-1-0")
+  local port1_is_dvd=false
+  if [ -n "$port1_type" ]; then
+    [ "$port1_type" = "dvd" ] && port1_is_dvd=true
+  elif [ -n "$port1_media" ] && [ "$port1_media" != "none" ]; then
+    case "$port1_media" in
+      emptydrive|*.iso|*.ISO) port1_is_dvd=true ;;
+    esac
+  fi
+
+  case "$MFG_CHOICE" in
+    apple_*)
+      echo -e "    ${YELLOW}[!] Perfil Apple: se omite el DVD-ROM del puerto 1 SATA${NC}" ;;
+    *)
+      if [ "$port1_is_dvd" = true ]; then
+        vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port1/ModelNumber"       "HL-DT-ST DVDRAM GU90N" >/dev/null
+        vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port1/SerialNumber"      "$(gen_serial 'K8OD' 6)" >/dev/null
+        vbox_run setextradata "$VM_NAME" "VBoxInternal/Devices/ahci/0/Config/Port1/FirmwareRevision"  "A101" >/dev/null
+      else
+        echo -e "    ${YELLOW}[!] Puerto 1 SATA no es un DVD o no se pudo determinar; se omite el renombrado${NC}"
+      fi ;;
+  esac
 
   # USB
   # Audio integrado del Mac (micro + altavoces internos)
@@ -981,19 +1086,23 @@ apply_changes() {
   echo -e "${GREEN}[100%] Completado${NC}"
   echo ""
   echo -e "${GREEN}============================================${NC}"
-  echo -e "${GREEN}  Camuflaje aplicado a '$VM_NAME'${NC}"
+  echo -e "${GREEN}  Camuflaje aplicado a '$VM_DISPLAY'${NC}"
   echo -e "${GREEN}  Mac: $MAC_TYPE${NC}"
   echo -e "${GREEN}============================================${NC}"
   echo ""
   echo -e "  Equipo:      $MFG_LABEL"
-  echo -e "  CPU:         $CPU_LABEL"
+  echo -e "  CPU:         $CPU_LABEL (se escribe vía CPUID; el invitado la verá)"
   echo -e "  RAM:         ${VM_CURRENT_RAM}MB --> ${VM_RAM}MB (${BOLD}$((VM_RAM/1024))GB${NC})"
   echo -e "  Disco:       $DISK_MODEL"
-  echo -e "  GPU:         $GPU_LABEL"
-  echo -e "  MAC:         $NIC_MAC"
+  echo -e "  GPU:         $GPU_LABEL (perfil; la VM usa VMSVGA)"
+  if [ "$NET_MODE" = "keep" ]; then
+    echo -e "  MAC:         se conserva la MAC actual de la VM (sin cambios)"
+  else
+    echo -e "  MAC:         $NIC_MAC"
+  fi
   echo -e "  VRDE:        $REMOTE_MODE"
   if [ "$REMOTE_MODE" = "local" ]; then
-    echo -e "  RDP local:   127.0.0.1:$VRDE_PORT"
+    echo -e "  RDP local:   127.0.0.1:$VRDE_PORT (sin autenticación)"
   fi
   echo ""
 
