@@ -1,7 +1,7 @@
 # Landing de vm-spoofer: index.html autocontenido servido por nginx.
 # No hay fase de build: el HTML lleva el CSS embebido y no depende de npm.
 # nginx-unprivileged corre como uid=101 (nginx) y escucha en 8080.
-FROM nginxinc/nginx-unprivileged:alpine
+FROM nginx/nginx-unprivileged:alpine
 COPY index.html /usr/share/nginx/html/index.html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 # Los COPY quedan en 644 (lectura para uid=101).
